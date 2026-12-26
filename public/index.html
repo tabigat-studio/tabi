@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabi — помощник Tabigat Studio</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="tabi-logo.webp"><meta name="theme-color" content="#071426"></head>
+<body>
+<header>
+  <div class="logo"><img src="tabi-logo.webp" alt="Tabi" width="40" height="40"> Tabi</div>
+  <div id="status" class="status">Проверяю подключение…</div>
+  <div id="userbox" class="userbox hidden">
+    <span id="username"></span>
+    <button id="logout" type="button">Выйти</button>
+  </div>
+</header>
+
+<main>
+  <section id="auth" class="card">
+    <h1>Tabi — свой ИИ Tabigat Studio</h1>
+    <p>Войди или создай аккаунт. У каждого человека свои личные чаты и память. Tabi помогает с программированием и текстами, генерирует картинки, собирает видео из кадров и говорит голосом, если включить автоозвучку.</p>
+    <div class="tabs">
+      <button id="tab-login" type="button" class="active">Вход</button>
+      <button id="tab-register" type="button">Регистрация</button>
+    </div>
+    <form id="auth-form">
+      <label id="name-row" class="hidden">Имя
+        <input id="name" autocomplete="name" maxlength="60">
+      </label>
+      <label>Почта
+        <input id="email" type="email" autocomplete="email" required>
+      </label>
+      <label>Пароль
+        <input id="password" type="password" autocomplete="current-password" required minlength="10">
+      </label>
+      <button class="primary" type="submit" id="auth-submit">Войти</button>
+      <p id="auth-error" class="error"></p>
+    </form>
+  </section>
+
+  <section id="chat" class="hidden">
+    <aside class="card">
+      <button id="new-chat" type="button" class="primary">Новый чат</button>
+      <h2>Мои чаты</h2>
+      <ul id="conversations"></ul>
+      <h2>Моя память</h2>
+      <ul id="memories"></ul>
+      <form id="memory-form">
+        <input id="memory-input" maxlength="500" placeholder="Что запомнить обо мне">
+        <button type="submit">Запомнить</button>
+      </form>
+      <div id="admin" class="hidden">
+        <h2>Модерация</h2>
+        <ul id="admin-users"></ul>
+      </div>
+    </aside>
+    <div class="card chatbox">
+      <div class="quick">
+        <button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="false">Автоозвучка: выключена</button>
+        <button type="button" data-prompt="Помоги написать код: ">Написать код</button>
+        <button type="button" data-prompt="Найди ошибку в этом коде и объясни исправление:\n\n">Найти ошибку</button>
+        <button type="button" data-prompt="Объясни простыми словами, как работает: ">Объяснить</button>
+        <button type="button" data-prompt="Проверь архитектуру и риски этого решения: ">Проверить решение</button>
+        <button type="button" id="make-image">Картинка</button>
+        <button type="button" id="make-video">Видео из кадров</button>
+      </div>
+      <div id="messages"></div>
+      <form id="chat-form">
+        <textarea id="message" rows="3" maxlength="4000" placeholder="Напиши сообщение, вставь код или опиши картинку и нажми «Картинка»…" required></textarea>
+        <button class="primary" type="submit">Отправить</button>
+      </form>
+      <p id="chat-error" class="error"></p>
+    </div>
+  </section>
+</main>
+<script src="/app.js"></script>
+<script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script></body>
+</html>
