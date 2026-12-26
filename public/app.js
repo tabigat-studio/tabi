@@ -269,7 +269,7 @@ function makeSpeakButton(text) {
 const PLUGIN_DEFS = [
   ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
   ["images", "Картинки", "Собственные процедурные сцены в браузере"],
-  ["video", "Видео", "Монтаж сцен, камера, переходы, подписи и музыка"],
+  ["video", "Видео", "Монтаж сцен до 4K: камера, переходы, подписи и музыка"],
   ["music", "Музыка", "Композиция: куплет, припев, инструменты и ритм"],
   ["voice", "Голос", "Выбор голоса устройства и автоозвучка"],
   ["memory", "Память", "Личные записи аккаунта и обучение через «Запомни»"],
@@ -861,7 +861,10 @@ async function requestImage(prompt, options = {}) {
   const style = options.style || $("image-style")?.value || "cinematic";
   const format = options.format || $("image-format")?.value || "square";
   const sizes = { square: [1024, 1024], landscape: [1280, 720], portrait: [864, 1152] };
-  const [W, H] = sizes[format] || sizes.square;
+  // Для видео сцена рисуется сразу в размере выбранного качества, включая
+  // настоящий холст 4K, а не растягивается из маленькой картинки.
+  const [W, H] = Array.isArray(options.size) ? options.size : (sizes[format] || sizes.square);
+  const detail = Math.max(1, Math.min(W, H) / 720);
   const palettes = {
     space: ["#03071c", "#123a8f", "#22d3ee", "#f2f6ff", "#facc15"],
     forest: ["#041f18", "#065f46", "#34d399", "#ecfdf5", "#a3e635"],
@@ -890,10 +893,10 @@ async function requestImage(prompt, options = {}) {
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
 
   // Небо: звёзды, облака, солнце или луна.
-  const starCount = scene === "space" || scene === "city" || style === "neon" ? 260 : 90;
+  const starCount = Math.round((scene === "space" || scene === "city" || style === "neon" ? 260 : 90) * detail);
   for (let i = 0; i < starCount; i++) {
     ctx.fillStyle = `rgba(255,255,255,${0.18 + rand() * 0.75})`;
-    ctx.beginPath(); ctx.arc(rand() * W, rand() * horizon * 0.92, rand() * 2.3 + 0.4, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(rand() * W, rand() * horizon * 0.92, (rand() * 2.3 + 0.4) * detail, 0, Math.PI * 2); ctx.fill();
   }
   const orbX = W * (0.22 + rand() * 0.56), orbY = H * (0.18 + rand() * 0.18), orbR = Math.min(W, H) * (0.09 + rand() * 0.07);
   const orb = ctx.createRadialGradient(orbX - orbR / 3, orbY - orbR / 3, orbR / 8, orbX, orbY, orbR * 1.8);
@@ -910,10 +913,10 @@ async function requestImage(prompt, options = {}) {
     }
   }
   for (let i = 0; i < 9; i++) {
-    const cx = rand() * W, cy = rand() * horizon * 0.55 + 30, cw = 90 + rand() * 220;
+    const cx = rand() * W, cy = rand() * horizon * 0.55 + 30 * detail, cw = (90 + rand() * 220) * detail;
     ctx.fillStyle = `rgba(255,255,255,${style === "watercolor" ? 0.16 : 0.1 + rand() * 0.12})`;
     for (let j = 0; j < 5; j++) {
-      ctx.beginPath(); ctx.ellipse(cx + (j - 2) * cw * 0.18, cy + rand() * 18, cw * (0.22 + rand() * 0.16), cw * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(cx + (j - 2) * cw * 0.18, cy + rand() * 18 * detail, cw * (0.22 + rand() * 0.16), cw * 0.11, 0, 0, Math.PI * 2); ctx.fill();
     }
   }
 
@@ -927,19 +930,19 @@ async function requestImage(prompt, options = {}) {
     for (let layer = 0; layer < 3; layer++) {
       const base = horizon + layer * H * 0.055;
       ctx.fillStyle = layer === 2 ? "rgba(2,6,20,0.96)" : `rgba(8,18,48,${0.55 + layer * 0.18})`;
-      let x = -20;
+      let x = -20 * detail;
       while (x < W + 40) {
-        const bw = 54 + rand() * 110, bh = H * (0.16 + rand() * 0.34) * (0.75 + layer * 0.18);
+        const bw = (54 + rand() * 110) * detail, bh = H * (0.16 + rand() * 0.34) * (0.75 + layer * 0.18);
         ctx.fillRect(x, base - bh, bw, bh + H - base);
         if (layer === 2) {
-          for (let wy = base - bh + 16; wy < base - 12; wy += 24) {
-            for (let wx = x + 10; wx < x + bw - 10; wx += 20) {
-              if (rand() < 0.48) { ctx.fillStyle = rand() < 0.25 ? palette[4] : "#fde68a"; ctx.globalAlpha = 0.55 + rand() * 0.45; ctx.fillRect(wx, wy, 7, 10); ctx.globalAlpha = 1; }
+          for (let wy = base - bh + 16 * detail; wy < base - 12 * detail; wy += 24 * detail) {
+            for (let wx = x + 10 * detail; wx < x + bw - 10 * detail; wx += 20 * detail) {
+              if (rand() < 0.48) { ctx.fillStyle = rand() < 0.25 ? palette[4] : "#fde68a"; ctx.globalAlpha = 0.55 + rand() * 0.45; ctx.fillRect(wx, wy, 7 * detail, 10 * detail); ctx.globalAlpha = 1; }
             }
           }
           ctx.fillStyle = "rgba(2,6,20,0.96)";
         }
-        x += bw + 6 + rand() * 18;
+        x += bw + (6 + rand() * 18) * detail;
       }
     }
   } else {
@@ -953,22 +956,22 @@ async function requestImage(prompt, options = {}) {
     water.addColorStop(0, palette[2]); water.addColorStop(1, palette[0]);
     ctx.fillStyle = water; ctx.fillRect(0, horizon, W, H - horizon);
     for (let i = 0; i < 110; i++) {
-      ctx.strokeStyle = `rgba(255,255,255,${0.12 + rand() * 0.35})`; ctx.lineWidth = 1 + rand() * 2;
-      const y = horizon + rand() * (H - horizon), x = rand() * W, len = 24 + rand() * 110;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y - 5 - rand() * 8, x + len, y); ctx.stroke();
+      ctx.strokeStyle = `rgba(255,255,255,${0.12 + rand() * 0.35})`; ctx.lineWidth = (1 + rand() * 2) * detail;
+      const y = horizon + rand() * (H - horizon), x = rand() * W, len = (24 + rand() * 110) * detail;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y - (5 + rand() * 8) * detail, x + len, y); ctx.stroke();
     }
     // Лодка с парусом.
     const bx = W * (0.34 + rand() * 0.3), by = horizon + (H - horizon) * 0.42, bs = Math.min(W, H) / 9;
     ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.moveTo(bx - bs, by); ctx.lineTo(bx + bs, by); ctx.lineTo(bx + bs * 0.62, by + bs * 0.34); ctx.lineTo(bx - bs * 0.62, by + bs * 0.34); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - bs * 1.55); ctx.stroke();
+    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 4 * detail; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - bs * 1.55); ctx.stroke();
     ctx.fillStyle = palette[3]; ctx.beginPath(); ctx.moveTo(bx + 5, by - bs * 1.5); ctx.lineTo(bx + bs * 0.82, by - bs * 0.12); ctx.lineTo(bx + 5, by - bs * 0.12); ctx.closePath(); ctx.fill();
   } else if (scene === "forest" || scene === "snow") {
     ctx.fillStyle = scene === "snow" ? "rgba(226,242,255,0.92)" : "rgba(2,24,18,0.94)";
     ctx.fillRect(0, horizon, W, H - horizon);
     for (let i = 0; i < 42; i++) {
-      const x = rand() * W, y = horizon + rand() * (H - horizon) * 0.72, s = 34 + rand() * 92;
+      const x = rand() * W, y = horizon + rand() * (H - horizon) * 0.72, s = (34 + rand() * 92) * detail;
       ctx.fillStyle = scene === "snow" ? "#164e63" : "#052e22";
-      ctx.fillRect(x - 4, y, 8, s * 0.35);
+      ctx.fillRect(x - 4 * detail, y, 8 * detail, s * 0.35);
       for (let j = 0; j < 3; j++) {
         ctx.beginPath(); ctx.moveTo(x, y - s - j * s * 0.28); ctx.lineTo(x - s * (0.42 - j * 0.08), y - j * s * 0.28); ctx.lineTo(x + s * (0.42 - j * 0.08), y - j * s * 0.28); ctx.closePath(); ctx.fill();
       }
@@ -978,7 +981,7 @@ async function requestImage(prompt, options = {}) {
     for (let layer = 0; layer < 4; layer++) {
       ctx.fillStyle = `rgba(${146 + layer * 24},${64 + layer * 18},14,${0.55 + layer * 0.13})`;
       ctx.beginPath(); ctx.moveTo(0, H);
-      for (let x = 0; x <= W; x += 32) ctx.lineTo(x, horizon + layer * H * 0.055 + Math.sin(x / 190 + layer) * H * 0.045);
+      for (let x = 0; x <= W; x += 32 * detail) ctx.lineTo(x, horizon + layer * H * 0.055 + Math.sin(x / 190 + layer) * H * 0.045);
       ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
     }
   } else {
@@ -1017,17 +1020,17 @@ async function requestImage(prompt, options = {}) {
 
   // Стиль: постер, неон, акварель, пиксель, минимализм, кино.
   if (style === "poster") {
-    ctx.strokeStyle = palette[3]; ctx.lineWidth = 18; ctx.strokeRect(24, 24, W - 48, H - 48);
-    ctx.fillStyle = "rgba(0,0,0,0.32)"; ctx.fillRect(0, H - 170, W, 170);
+    ctx.strokeStyle = palette[3]; ctx.lineWidth = 18 * detail; ctx.strokeRect(24 * detail, 24 * detail, W - 48 * detail, H - 48 * detail);
+    ctx.fillStyle = "rgba(0,0,0,0.32)"; ctx.fillRect(0, H - 170 * detail, W, 170 * detail);
   }
   if (style === "neon") {
-    ctx.save(); ctx.shadowColor = palette[2]; ctx.shadowBlur = 34; ctx.strokeStyle = palette[2]; ctx.lineWidth = 5;
-    ctx.strokeRect(38, 38, W - 76, H - 76); ctx.restore();
+    ctx.save(); ctx.shadowColor = palette[2]; ctx.shadowBlur = 34 * detail; ctx.strokeStyle = palette[2]; ctx.lineWidth = 5 * detail;
+    ctx.strokeRect(38 * detail, 38 * detail, W - 76 * detail, H - 76 * detail); ctx.restore();
   }
   if (style === "watercolor") {
     for (let i = 0; i < 90; i++) {
       ctx.fillStyle = `rgba(255,255,255,${0.025 + rand() * 0.06})`;
-      ctx.beginPath(); ctx.ellipse(rand() * W, rand() * H, 30 + rand() * 130, 12 + rand() * 46, rand() * 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.ellipse(rand() * W, rand() * H, (30 + rand() * 130) * detail, (12 + rand() * 46) * detail, rand() * 3, 0, Math.PI * 2); ctx.fill();
     }
   }
   if (style === "minimal") {
@@ -1039,17 +1042,17 @@ async function requestImage(prompt, options = {}) {
   ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = palette[3];
   ctx.font = `800 ${Math.round(Math.min(W, H) * 0.045)}px system-ui, sans-serif`;
-  ctx.fillText("Tabi", 44, H - 58);
+  ctx.fillText("Tabi", 44 * detail, H - 58 * detail);
   ctx.font = `${Math.round(Math.min(W, H) * 0.027)}px system-ui, sans-serif`;
   ctx.globalAlpha = 0.88;
-  ctx.fillText(String(prompt).replace(/\s+/g, " ").slice(0, 54), 44, H - 22);
+  ctx.fillText(String(prompt).replace(/\s+/g, " ").slice(0, 54), 44 * detail, H - 22 * detail);
   ctx.globalAlpha = 1;
   if (style === "pixel") {
     const small = document.createElement("canvas"); small.width = 160; small.height = Math.round(160 * H / W);
     const sctx = small.getContext("2d"); sctx.drawImage(canvas, 0, 0, small.width, small.height);
     ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, W, H); ctx.drawImage(small, 0, 0, W, H);
   }
-  return canvas.toDataURL("image/png");
+  return options.returnCanvas ? canvas : canvas.toDataURL("image/png");
 }
 async function makeImage(prompt) {
   addMessage("user", "Картинка: " + prompt);
@@ -1223,6 +1226,63 @@ function checkStudioLimit(kind, max) {
   if (count >= max) throw new Error(`Дневной лимит на сегодня исчерпан: ${max}. Завтра можно снова.`);
   try { localStorage.setItem(key, String(count + 1)); } catch { /* просто не сохранится */ }
 }
+// Собственное качество видео Tabi. Сцены и холст записи создаются в этом
+// размере прямо в браузере; внешних видеомоделей здесь нет.
+const VIDEO_QUALITIES = {
+  "720p": {
+    label: "720p",
+    bitrate: 6000000,
+    sizes: { landscape: [1280, 720], portrait: [720, 1280], square: [720, 720] },
+  },
+  "1080p": {
+    label: "1080p",
+    bitrate: 12000000,
+    sizes: { landscape: [1920, 1080], portrait: [1080, 1920], square: [1080, 1080] },
+  },
+  "4k": {
+    label: "4K Ultra HD",
+    bitrate: 35000000,
+    sizes: { landscape: [3840, 2160], portrait: [2160, 3840], square: [2160, 2160] },
+  },
+};
+function videoQualityConfig(quality) {
+  return VIDEO_QUALITIES[quality] || VIDEO_QUALITIES["720p"];
+}
+function videoSize(format, quality) {
+  const config = videoQualityConfig(quality);
+  return config.sizes[format] || config.sizes.landscape;
+}
+function updateVideoQualityHint() {
+  const hint = $("video-quality-hint");
+  if (!hint) return;
+  const quality = $("video-quality")?.value || "720p";
+  const format = $("video-format")?.value || "landscape";
+  const scenes = Number($("video-scenes")?.value) || 5;
+  const [width, height] = videoSize(format, quality);
+  const seconds = scenes >= 7 ? 21 : scenes >= 5 ? 17 : 11.4;
+  const approxMb = Math.max(1, Math.round(videoQualityConfig(quality).bitrate * seconds / 8 / 1000000));
+  hint.classList.toggle("warning", quality === "4k");
+  hint.textContent = quality === "4k"
+    ? `4K: ${width}×${height}, примерно ${approxMb} МБ. Честно: файл большой, телефон может сильно нагреться, запись может тормозить или браузер может отказаться записывать 4K. Для надёжности закрой лишние вкладки и держи телефон на зарядке.`
+    : `${videoQualityConfig(quality).label}: ${width}×${height}, примерно ${approxMb} МБ. Запись идёт прямо в браузере, предпросмотр и скачивание появятся под результатом.`;
+}
+function initVideoQualitySettings() {
+  const qualitySelect = $("video-quality");
+  if (!qualitySelect) return;
+  try {
+    const saved = localStorage.getItem("tabi-video-quality");
+    if (VIDEO_QUALITIES[saved]) qualitySelect.value = saved;
+  } catch { /* выбор просто не восстановится */ }
+  const refresh = () => {
+    try { localStorage.setItem("tabi-video-quality", qualitySelect.value); } catch { /* выбор просто не сохранится */ }
+    updateVideoQualityHint();
+  };
+  qualitySelect.addEventListener("change", refresh);
+  $("video-format")?.addEventListener("change", updateVideoQualityHint);
+  $("video-scenes")?.addEventListener("change", updateVideoQualityHint);
+  updateVideoQualityHint();
+}
+initVideoQualitySettings();
 function studioSettings() {
   return {
     mood: $("music-mood")?.value || "happy",
@@ -1232,6 +1292,7 @@ function studioSettings() {
     imageStyle: $("image-style")?.value || "cinematic",
     imageFormat: $("image-format")?.value || "square",
     videoFormat: $("video-format")?.value || "landscape",
+    videoQuality: $("video-quality")?.value || "720p",
     videoScenes: Number($("video-scenes")?.value) || 5,
   };
 }
@@ -1265,7 +1326,7 @@ function wrapCanvasText(ctx, text, maxWidth) {
   if (line) lines.push(line);
   return lines.slice(0, 3);
 }
-async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "landscape") {
+async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "landscape", videoQuality = "720p") {
   // Настоящий монтаж в браузере: движение камеры, переходы, частицы,
   // подписи и сгенерированная музыка. Это не ИИ-видеомодель: движение
   // создаёт монтаж, а не нейросеть, и Tabi честно говорит об этом.
@@ -1275,11 +1336,13 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
   const mimeType = ["video/mp4", "video/webm;codecs=vp9,opus", "video/webm"]
     .find((type) => window.MediaRecorder.isTypeSupported?.(type));
   if (!mimeType) throw new Error("Этот браузер не умеет записывать видео в доступном формате.");
-  const images = await Promise.all(frames.map(loadImage));
+  const images = await Promise.all(frames.map((frame) => typeof frame === "string" ? loadImage(frame) : frame));
   const canvas = document.createElement("canvas");
-  const videoSizes = { landscape: [1280, 720], portrait: [720, 1280], square: [960, 960] };
-  [canvas.width, canvas.height] = videoSizes[videoFormat] || videoSizes.landscape;
-  const ctx = canvas.getContext("2d");
+  [canvas.width, canvas.height] = videoSize(videoFormat, videoQuality);
+  const quality = videoQualityConfig(videoQuality);
+  const overlayScale = Math.min(canvas.width, canvas.height) / 720;
+  const ctx = canvas.getContext("2d", { alpha: false });
+  if (!ctx) throw new Error("Браузер не смог создать холст для видео выбранного качества.");
   const perSceneMs = frames.length >= 7 ? 3000 : frames.length >= 5 ? 3400 : 3800;
   const fadeMs = 700;
   const totalMs = perSceneMs * images.length;
@@ -1298,13 +1361,31 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
       var startMusic = () => { audioCtx.resume(); source.start(); };
     } catch { audioCtx = null; }
   }
-  const recorder = new MediaRecorder(stream, { mimeType, videoBitsPerSecond: 6000000 });
+  let recorder;
+  try {
+    recorder = new MediaRecorder(stream, {
+      mimeType,
+      videoBitsPerSecond: quality.bitrate,
+      audioBitsPerSecond: 192000,
+    });
+  } catch {
+    // Некоторые браузеры не принимают заданный битрейт: тогда честно пробуем
+    // тот же размер холста с битрейтом самого браузера.
+    recorder = new MediaRecorder(stream, { mimeType });
+  }
   const chunks = [];
   recorder.ondataavailable = (event) => { if (event.data.size) chunks.push(event.data); };
-  const done = new Promise((resolve) => { recorder.onstop = resolve; });
+  const done = new Promise((resolve, reject) => {
+    recorder.onstop = resolve;
+    recorder.onerror = () => reject(new Error(
+      videoQuality === "4k"
+        ? "Браузер не смог записать 4K на этом устройстве. Попробуй 1080p или закрой лишние вкладки и повтори."
+        : "Браузер остановил запись видео. Попробуй ещё раз или выбери качество ниже."
+    ));
+  });
   const rand = seededRandom(hashSeed(prompt));
   const particles = Array.from({ length: 70 }, () => ({
-    x: rand(), y: rand(), r: 1 + rand() * 2.6, s: 0.008 + rand() * 0.03, o: 0.25 + rand() * 0.6,
+    x: rand(), y: rand(), r: (1 + rand() * 2.6) * overlayScale, s: 0.008 + rand() * 0.03, o: 0.25 + rand() * 0.6,
   }));
   const drawScene = (img, index, t, alpha) => {
     // Движение камеры: приближение, отъезд и панорама по очереди.
@@ -1323,10 +1404,18 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
     const w = img.width * scale, h = img.height * scale;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.drawImage(img, (canvas.width - w) / 2 + move.x * eased, (canvas.height - h) / 2 + move.y * eased, w, h);
+    ctx.drawImage(img, (canvas.width - w) / 2 + move.x * overlayScale * eased, (canvas.height - h) / 2 + move.y * overlayScale * eased, w, h);
     ctx.restore();
   };
-  recorder.start(250);
+  try {
+    recorder.start(250);
+  } catch {
+    for (const track of stream.getTracks()) track.stop();
+    if (audioCtx) audioCtx.close().catch(() => {});
+    throw new Error(videoQuality === "4k"
+      ? "Браузер не смог начать запись 4K на этом устройстве. Попробуй 1080p."
+      : "Браузер не смог начать запись видео. Попробуй ещё раз или выбери качество ниже.");
+  }
   if (typeof startMusic === "function") startMusic();
   const started = performance.now();
   await new Promise((resolve) => {
@@ -1347,7 +1436,7 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
         ctx.restore();
       }
       // Свет и частицы поверх кадра.
-      const glow = ctx.createRadialGradient(canvas.width * 0.84, 90, 40, canvas.width * 0.84, 90, Math.max(canvas.width, canvas.height) * 0.55);
+      const glow = ctx.createRadialGradient(canvas.width * 0.84, 90 * overlayScale, 40 * overlayScale, canvas.width * 0.84, 90 * overlayScale, Math.max(canvas.width, canvas.height) * 0.55);
       glow.addColorStop(0, "rgba(34,211,238,0.20)");
       glow.addColorStop(1, "rgba(34,211,238,0)");
       ctx.fillStyle = glow; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -1365,16 +1454,16 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
       shade.addColorStop(1, "rgba(3,8,24,0.86)");
       ctx.fillStyle = shade; ctx.fillRect(0, shadeTop, canvas.width, canvas.height - shadeTop);
       ctx.fillStyle = "#22d3ee";
-      ctx.font = "700 25px system-ui, sans-serif";
-      ctx.fillText(index === 0 ? "TABIGAT STUDIO" : `СЦЕНА ${index + 1} ИЗ ${images.length}`, 64, canvas.height - 148);
+      ctx.font = `700 ${Math.round(25 * overlayScale)}px system-ui, sans-serif`;
+      ctx.fillText(index === 0 ? "TABIGAT STUDIO" : `СЦЕНА ${index + 1} ИЗ ${images.length}`, 64 * overlayScale, canvas.height - 148 * overlayScale);
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 44px system-ui, sans-serif";
+      ctx.font = `700 ${Math.round(44 * overlayScale)}px system-ui, sans-serif`;
       const captions = [prompt, "История развивается", "Новый взгляд на сцену", "Детали становятся ближе", "Кульминация", "Спокойный переход к финалу", "Финал"];
       const caption = captions[Math.min(index, captions.length - 1)] || prompt;
-      wrapCanvasText(ctx, caption, canvas.width - 128).forEach((line, i) => ctx.fillText(line, 64, canvas.height - 94 + i * 50));
+      wrapCanvasText(ctx, caption, canvas.width - 128 * overlayScale).forEach((line, i) => ctx.fillText(line, 64 * overlayScale, canvas.height - (94 - i * 50) * overlayScale));
       // Полоса прогресса и затухание в начале и конце.
-      ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(64, canvas.height - 38, canvas.width - 128, 5);
-      ctx.fillStyle = "#22d3ee"; ctx.fillRect(64, canvas.height - 38, (canvas.width - 128) * Math.min(1, elapsed / totalMs), 5);
+      ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(64 * overlayScale, canvas.height - 38 * overlayScale, canvas.width - 128 * overlayScale, 5 * overlayScale);
+      ctx.fillStyle = "#22d3ee"; ctx.fillRect(64 * overlayScale, canvas.height - 38 * overlayScale, (canvas.width - 128 * overlayScale) * Math.min(1, elapsed / totalMs), 5 * overlayScale);
       const fade = Math.min(1, elapsed / 450, Math.max(0, (totalMs - elapsed) / 650));
       if (fade < 1) { ctx.fillStyle = `rgba(3,8,24,${1 - fade})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       if (elapsed >= totalMs) resolve();
@@ -1382,17 +1471,37 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
     };
     requestAnimationFrame(frame);
   });
-  recorder.stop();
-  await done;
-  if (audioCtx) audioCtx.close().catch(() => {});
+  if (recorder.state !== "inactive") recorder.stop();
+  try {
+    await done;
+  } finally {
+    for (const track of stream.getTracks()) track.stop();
+    if (audioCtx) audioCtx.close().catch(() => {});
+  }
+  if (!chunks.length) {
+    throw new Error(videoQuality === "4k"
+      ? "Браузер не записал данные 4K-видео на этом устройстве. Попробуй 1080p."
+      : "Браузер не записал данные видео. Попробуй ещё раз.");
+  }
   const type = mimeType.split(";")[0];
-  return { src: URL.createObjectURL(new Blob(chunks, { type })), ext: type === "video/mp4" ? "mp4" : "webm" };
+  const blob = new Blob(chunks, { type });
+  return {
+    src: URL.createObjectURL(blob),
+    ext: type === "video/mp4" ? "mp4" : "webm",
+    width: canvas.width,
+    height: canvas.height,
+    quality: quality.label,
+    sizeBytes: blob.size,
+  };
 }
 async function makeVideo(prompt) {
   checkStudioLimit("video", 5);
-  const { mood, videoMusic, videoFormat, videoScenes, imageStyle } = studioSettings();
+  const { mood, videoMusic, videoFormat, videoQuality, videoScenes, imageStyle } = studioSettings();
+  const [width, height] = videoSize(videoFormat, videoQuality);
+  const qualityLabel = videoQualityConfig(videoQuality).label;
+  const formatLabel = videoFormat === "portrait" ? "9:16" : videoFormat === "square" ? "1:1" : "16:9";
   addMessage("user", "Видео: " + prompt);
-  addMessage("assistant", `Генерирую ${videoScenes} сцен, сочиняю музыку и монтирую видео: движение камеры, переходы, подписи и формат ${videoFormat === "portrait" ? "9:16" : videoFormat === "square" ? "1:1" : "16:9"}. Честно: это собственный монтаж Tabi, не нейросетевое видео.`);
+  addMessage("assistant", `Генерирую ${videoScenes} сцен сразу в ${width}×${height}, сочиняю музыку и монтирую ${qualityLabel}-видео ${formatLabel}: движение камеры, переходы и подписи.${videoQuality === "4k" ? " Честно: 4K даст большой файл и сильную нагрузку, телефон может нагреться или тормозить." : ""} Это собственный монтаж Tabi, не нейросетевое видео.`);
   const sceneWords = [
     "opening scene, wide establishing shot",
     "story develops, new angle",
@@ -1404,9 +1513,22 @@ async function makeVideo(prompt) {
   ];
   const scenes = sceneWords.slice(0, videoScenes).map((words) => `${prompt}, ${words}, same style and characters, no text`);
   const frames = [];
-  for (const scene of scenes) frames.push(await requestImage(scene, { style: imageStyle, format: videoFormat }));
-  const { src, ext } = await assembleVideo(frames, prompt, mood, videoMusic, videoFormat);
-  addMediaMessage("video", src, `Готово: видео из ${videoScenes} сцен с движением камеры, переходами, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Собственный монтаж Tabi в браузере, не нейросеть. Скачай его, в истории чата оно не сохраняется.`, ext);
+  for (const scene of scenes) {
+    frames.push(await requestImage(scene, {
+      style: imageStyle,
+      format: videoFormat,
+      size: [width, height],
+      returnCanvas: true,
+    }));
+  }
+  const { src, ext, sizeBytes } = await assembleVideo(frames, prompt, mood, videoMusic, videoFormat, videoQuality);
+  const sizeMb = Math.max(0.1, sizeBytes / 1000000).toFixed(1).replace(".", ",");
+  addMediaMessage(
+    "video",
+    src,
+    `Готово: ${qualityLabel}-видео ${width}×${height}, ${sizeMb} МБ, из ${videoScenes} сцен с движением камеры, переходами, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Предпросмотр выше, кнопка скачивания ниже. Собственный монтаж Tabi в браузере, не нейросеть. В истории чата видео не сохраняется.`,
+    `${videoQuality}.${ext}`
+  );
 }
 async function runMedia(kind, prompt) {
   const pluginKey = kind === "image" ? "images" : kind;

@@ -197,6 +197,13 @@
               <option value="landscape" selected>Широкое 16:9</option><option value="portrait">Вертикальное 9:16</option><option value="square">Квадрат 1:1</option>
             </select>
           </label>
+          <label class="voice-field">Качество видео
+            <select id="video-quality" aria-label="Качество видео">
+              <option value="720p" selected>720p · лёгкое</option>
+              <option value="1080p">1080p · чёткое</option>
+              <option value="4k">4K Ultra HD · максимальное</option>
+            </select>
+          </label>
           <label class="voice-field">Сцен в видео
             <select id="video-scenes" aria-label="Число сцен в видео">
               <option value="3">3 сцены</option><option value="5" selected>5 сцен</option><option value="7">7 сцен</option>
@@ -204,6 +211,7 @@
           </label>
           <label class="studio-check"><input type="checkbox" id="video-music" checked> Музыка в видео</label>
         </div>
+        <p id="video-quality-hint" class="voice-hint video-quality-hint" aria-live="polite"></p>
       </section>
       <section class="voice-panel plugins-panel" aria-labelledby="plugins-title">
         <div class="voice-panel-head">

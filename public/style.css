@@ -148,6 +148,8 @@ li button{padding:5px 10px;margin-left:7px;font-size:13px;border-radius:999px}
 .studio-controls{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) auto;gap:11px;align-items:end;margin-top:14px}
 .studio-check{display:flex;align-items:center;gap:9px;margin:0;padding:13px 14px;border:1px solid var(--line-strong);border-radius:14px;background:rgba(4,10,28,.62);color:#dbe7ff;font-size:14px;white-space:nowrap;cursor:pointer}
 .studio-check input{width:20px;height:20px;margin:0;accent-color:#22d3ee;flex:none}
+.video-quality-hint{padding:11px 13px;border:1px solid rgba(34,211,238,.28);border-radius:13px;background:rgba(8,47,73,.34);color:#c7e9ff}
+.video-quality-hint.warning{border-color:rgba(250,204,21,.45);background:rgba(113,63,18,.28);color:#fef3c7}
 .msg.media audio{width:min(520px,100%)}
 @media(max-width:860px){.studio-controls{grid-template-columns:1fr 1fr}.studio-check{grid-column:1/-1}}
 @media(max-width:520px){.studio-controls{grid-template-columns:1fr}}
