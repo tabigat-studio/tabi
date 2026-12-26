@@ -1,6 +1,8 @@
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
-// Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста,
-// картинок, музыки и видео. Картинки, музыка и видео генерируются в браузере.
+// Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
+// По решению Даниэля временно подключён внешний генератор фото FLUX
+// (Cloudflare Workers AI) как плагин; потом будет наш собственный.
+// Наш процедурный генератор картинок в браузере сохранён как запасной.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -118,7 +120,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Собственный мозг Tabi 1.5 · без внешних ИИ-моделей";
+const MODEL_LABEL = "Собственный мозг Tabi 1.5 · внешний только генератор фото";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -133,7 +135,7 @@ const KNOWLEDGE = [
   { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
     text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
   { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
-    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- рисовать процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- делать фото внешним генератором FLUX как временным плагином и рисовать наши процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
   { keys: ["малик", "malik"], title: "Малик",
     text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
   { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
@@ -1387,6 +1389,31 @@ export default {
   },
 };
 
+// Временный внешний генератор фото: FLUX.1 Schnell в Cloudflare Workers AI.
+// Мозг Tabi при этом полностью собственный; внешний только этот плагин,
+// потом будет наш собственный генератор. Промпт собираем по-английски,
+// потому что FLUX понимает его лучше; «кто» в запросе — кот.
+function photoPrompt(raw) {
+  const t = String(raw || "").toLowerCase();
+  const words = t.replace(/[^a-zа-яё0-9]+/gi, " ").split(/\s+/).filter(Boolean);
+  const cat = /(^|\s)(кот|кота|коту|котом|коте|коты|котов|котик|котика|котики|кошка|кошки|кошку|кошечка|котёнок|котенок|котёнка|котенка|котята|мурзик|милка|cat|cats|kitten|kitty)(\s|$)/.test(" " + words.join(" ") + " ")
+    || words.includes("кто");
+  const bits = [];
+  if (cat) {
+    const color = /чёрн|черн/.test(t) ? "black" : /бел/.test(t) ? "white" : /сер/.test(t) ? "grey tabby" : "orange tabby";
+    bits.push(`photorealistic close-up portrait of a beautiful ${color} cat, main subject large in frame, detailed fur, green eyes with catchlights, whiskers, pink nose, natural window light, shallow depth of field, sharp focus, shot on a full-frame camera`);
+  }
+  const scenes = [
+    [/лес|дерев/, "in a sunlit forest"], [/гор/, "in the mountains"], [/море|океан|пляж/, "by the ocean at golden hour"],
+    [/город|улиц/, "on a city street"], [/закат/, "at sunset"], [/снег|зима/, "in the snow"],
+    [/луг|цветы|весна/, "in a flower meadow"], [/дом|комнат/, "cozy at home"], [/космос|планет/, "with stars and a planet in the sky"],
+    [/дождь/, "in soft rain"], [/ночь|ночной/, "at night with warm lights"],
+  ];
+  for (const [re, text] of scenes) if (re.test(t)) bits.push(text);
+  if (!cat) bits.push(`photorealistic photograph: ${String(raw || "").slice(0, 400)}, natural light, highly detailed, sharp focus, shot on a full-frame camera`);
+  return bits.join(", ");
+}
+
 async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -1420,8 +1447,8 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
-        image_model: "procedural-browser-cinematic-1.5",
-        generators: { images: "own-browser-cinematic-scenes-1.5", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
+        image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
+        generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
         streaming: true,
         video: "browser-cinematic-montage-4k-1.5",
@@ -1590,10 +1617,31 @@ async function handle(request, env) {
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Картинки: собственные процедурные, генерируются в браузере ---
+    // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
     if (path === "/api/image" && request.method === "POST") {
-      return json({ ok: true, model: "procedural-browser",
-        note: "Картинку рисует сам браузер Tabi без внешних моделей: кнопка «Картинка» в интерфейсе." });
+      const prompt = String(body.prompt || "").trim().slice(0, 1000);
+      if (!prompt) return err(400, "Опиши картинку");
+      if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
+      if (user.role !== "owner") {
+        const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
+        const today = await env.DB.prepare(
+          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'image_photo' AND date(created_at) = date('now')"
+        ).bind(user.id).first();
+        if ((today?.n || 0) >= limit) return err(429, `Дневной лимит фото исчерпан: ${limit} в сутки, сработает наш процедурный генератор`);
+      }
+      try {
+        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
+          prompt: photoPrompt(prompt), steps: 6,
+        });
+        if (!result?.image) throw new Error("empty image");
+        await audit(env, user.id, "image_photo", prompt.slice(0, 120));
+        return json({ ok: true, model: "flux-1-schnell", external: true,
+          image: `data:image/jpeg;base64,${result.image}`,
+          note: "Внешний генератор фото FLUX (временный плагин), мозг Tabi собственный" });
+      } catch (error) {
+        console.error("tabi_photo_error", String(error?.message || error));
+        return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
+      }
     }
 
     // --- Личная память ---
