@@ -268,9 +268,9 @@ function makeSpeakButton(text) {
 // ===== Плагины Tabi 1.3: собственные инструменты, без чужих подключений =====
 const PLUGIN_DEFS = [
   ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
-  ["images", "Картинки", "Собственные процедурные сцены в браузере"],
-  ["video", "Видео", "Монтаж сцен до 4K: камера, переходы, подписи и музыка"],
-  ["music", "Музыка", "Композиция: куплет, припев, инструменты и ритм"],
+  ["images", "Картинки", "Собственные кинематографичные сцены: глубина, свет, туман и детали"],
+  ["video", "Видео", "Кинематографичный монтаж до 4K: параллакс, плавная камера, туман, зерно и музыка"],
+  ["music", "Музыка", "Богатая композиция: куплет, припев, контрмелодия, реверб и ритм"],
   ["voice", "Голос", "Выбор голоса устройства и автоозвучка"],
   ["memory", "Память", "Личные записи аккаунта и обучение через «Запомни»"],
   ["sites", "Сайты и приложения", "Конструктор HTML/CSS/JS с предпросмотром"],
@@ -1018,6 +1018,96 @@ async function requestImage(prompt, options = {}) {
     ctx.fillStyle = "#020617"; ctx.fillRect(x - s * 0.18, y + s * 0.55, s * 0.36, s * 0.7);
   }
 
+  // Кинематографичная глубина собственной сцены: воздушная перспектива,
+  // лучи света, туман, отражение, птицы/частицы и тёмная рамка переднего
+  // плана. Всё рисуется кодом в браузере, без внешней видеомодели.
+  const haze = ctx.createLinearGradient(0, horizon * 0.42, 0, H);
+  haze.addColorStop(0, "rgba(255,255,255,0)");
+  haze.addColorStop(0.55, scene === "desert" ? "rgba(255,214,150,0.13)" : "rgba(190,225,255,0.14)");
+  haze.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = haze; ctx.fillRect(0, horizon * 0.42, W, H - horizon * 0.42);
+  for (let i = 0; i < 5; i++) {
+    const fy = horizon - H * 0.08 + i * H * 0.075;
+    const fog = ctx.createRadialGradient(W * (0.18 + rand() * 0.64), fy, 10 * detail, W * 0.5, fy, W * 0.62);
+    fog.addColorStop(0, `rgba(235,245,255,${0.10 + rand() * 0.10})`);
+    fog.addColorStop(1, "rgba(235,245,255,0)");
+    ctx.fillStyle = fog;
+    ctx.beginPath(); ctx.ellipse(W * 0.5, fy, W * 0.62, H * (0.035 + rand() * 0.025), 0, 0, Math.PI * 2); ctx.fill();
+  }
+  // Лучи от главного источника света и мягкое свечение вокруг него.
+  ctx.save();
+  ctx.globalCompositeOperation = "screen";
+  for (let i = 0; i < 7; i++) {
+    const angle = -0.9 + i * 0.3 + rand() * 0.08;
+    const ray = ctx.createLinearGradient(orbX, orbY, orbX + Math.cos(angle) * W * 0.85, orbY + Math.sin(angle) * H * 0.85);
+    ray.addColorStop(0, "rgba(255,244,200,0.16)");
+    ray.addColorStop(1, "rgba(255,244,200,0)");
+    ctx.fillStyle = ray;
+    ctx.beginPath();
+    ctx.moveTo(orbX, orbY);
+    ctx.lineTo(orbX + Math.cos(angle - 0.035) * W, orbY + Math.sin(angle - 0.035) * H);
+    ctx.lineTo(orbX + Math.cos(angle + 0.035) * W, orbY + Math.sin(angle + 0.035) * H);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.restore();
+  // Отражение света на воде, снегу или мокрой земле.
+  if (scene === "ocean" || scene === "snow" || scene === "city") {
+    for (let i = 0; i < 54; i++) {
+      const y = horizon + Math.pow(rand(), 1.6) * (H - horizon);
+      const spread = (y - horizon) * 0.55 + 24 * detail;
+      const x = orbX + (rand() - 0.5) * spread * 2;
+      ctx.strokeStyle = `rgba(255,240,190,${0.10 + rand() * 0.32})`;
+      ctx.lineWidth = (1 + rand() * 2.4) * detail;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + (18 + rand() * 74) * detail, y); ctx.stroke();
+    }
+  }
+  // Птицы вдали или светящиеся частицы — мелкий живой слой композиции.
+  ctx.strokeStyle = "rgba(240,249,255,0.72)"; ctx.lineWidth = 2.2 * detail; ctx.lineCap = "round";
+  for (let i = 0; i < (scene === "space" ? 0 : 11); i++) {
+    const bx2 = rand() * W, by2 = H * (0.12 + rand() * 0.3), bs2 = (7 + rand() * 11) * detail;
+    ctx.beginPath();
+    ctx.moveTo(bx2 - bs2, by2); ctx.quadraticCurveTo(bx2 - bs2 * 0.35, by2 - bs2 * 0.55, bx2, by2);
+    ctx.quadraticCurveTo(bx2 + bs2 * 0.35, by2 - bs2 * 0.55, bx2 + bs2, by2);
+    ctx.stroke();
+  }
+  for (let i = 0; i < 90; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.05 + rand() * 0.22})`;
+    ctx.beginPath(); ctx.arc(rand() * W, rand() * H, (0.7 + rand() * 2.2) * detail, 0, Math.PI * 2); ctx.fill();
+  }
+  // Передний план по краям: ветки, скалы или силуэты крыш дают глубину.
+  ctx.fillStyle = "rgba(1,5,16,0.88)";
+  for (const side of [0, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(side ? W : 0, H);
+    ctx.lineTo(side ? W : 0, H * (0.58 + rand() * 0.12));
+    for (let i = 1; i <= 5; i++) {
+      const px = side ? W - i * W * 0.035 : i * W * 0.035;
+      const py = H * (0.66 + rand() * 0.2);
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(side ? W * 0.82 : W * 0.18, H);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.strokeStyle = "rgba(1,5,16,0.82)"; ctx.lineCap = "round";
+  for (let i = 0; i < 12; i++) {
+    const side = i % 2;
+    const sx = side ? W : 0, sy = H * (0.04 + rand() * 0.3);
+    const ex = sx + (side ? -1 : 1) * W * (0.10 + rand() * 0.16), ey = sy + H * (0.05 + rand() * 0.12);
+    ctx.lineWidth = (3 + rand() * 6) * detail;
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, sy - H * 0.03, ex, ey); ctx.stroke();
+    for (let j = 0; j < 5; j++) {
+      const lx = sx + (ex - sx) * (0.35 + j * 0.14), ly = sy + (ey - sy) * (0.35 + j * 0.14);
+      ctx.fillStyle = "rgba(1,10,18,0.78)";
+      ctx.beginPath(); ctx.ellipse(lx, ly, (12 + rand() * 20) * detail, (5 + rand() * 8) * detail, rand() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  // Тёплый свет справа и холодная тень слева: простая цветокоррекция сцены.
+  const grade = ctx.createLinearGradient(0, 0, W, H);
+  grade.addColorStop(0, "rgba(14,80,140,0.16)");
+  grade.addColorStop(0.52, "rgba(255,255,255,0)");
+  grade.addColorStop(1, "rgba(255,138,42,0.15)");
+  ctx.fillStyle = grade; ctx.fillRect(0, 0, W, H);
+
   // Стиль: постер, неон, акварель, пиксель, минимализм, кино.
   if (style === "poster") {
     ctx.strokeStyle = palette[3]; ctx.lineWidth = 18 * detail; ctx.strokeRect(24 * detail, 24 * detail, W - 48 * detail, H - 48 * detail);
@@ -1056,9 +1146,9 @@ async function requestImage(prompt, options = {}) {
 }
 async function makeImage(prompt) {
   addMessage("user", "Картинка: " + prompt);
-  addMessage("assistant", "Рисую собственную сцену Tabi в браузере: композиция, слои, стиль и детали по описанию. Честно: это процедурный генератор, не нейросеть…", { noActions: true });
+  addMessage("assistant", "Рисую собственную кинематографичную сцену Tabi в браузере: глубина, туман, лучи света, передний план и детали по описанию. Честно: это процедурный генератор, не нейросеть…", { noActions: true });
   const src = await requestImage(prompt);
-  addMediaMessage("img", src, "Готово: собственная сцена Tabi со стилем и форматом из настроек. Картинка не сохраняется в истории чата, скачай её, если нужна.");
+  addMediaMessage("img", src, "Готово: собственная кинематографичная сцена Tabi с глубиной, светом и туманом. Картинка не сохраняется в истории чата, скачай её, если нужна.");
 }
 // ===== Студия Tabi: генератор музыки и генератор видео в браузере =====
 // Композицию и монтаж честно делает сам браузер, без внешних моделей:
@@ -1102,9 +1192,24 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
   const delayGain = ctx.createGain(); delayGain.gain.value = 0.16;
   master.connect(delay); delay.connect(feedback); feedback.connect(delay);
   delay.connect(delayGain); delayGain.connect(comp);
-  const tone = (midi, start, dur, type, gain, bright = cfg.bright, pan = 0) => {
+  // Собственный реверб Tabi: импульс из затухающего шума, без чужих сэмплов.
+  try {
+    const impulseLength = Math.floor(sampleRate * 1.9);
+    const impulse = ctx.createBuffer(2, impulseLength, sampleRate);
+    for (let channel = 0; channel < 2; channel += 1) {
+      const data = impulse.getChannelData(channel);
+      for (let i = 0; i < impulseLength; i += 1) {
+        data[i] = (rand() * 2 - 1) * Math.pow(1 - i / impulseLength, 2.7);
+      }
+    }
+    const reverb = ctx.createConvolver(); reverb.buffer = impulse;
+    const reverbGain = ctx.createGain(); reverbGain.gain.value = mood === "calm" || mood === "sad" ? 0.22 : 0.15;
+    const reverbFilter = ctx.createBiquadFilter(); reverbFilter.type = "lowpass"; reverbFilter.frequency.value = 5200;
+    master.connect(reverb); reverb.connect(reverbFilter); reverbFilter.connect(reverbGain); reverbGain.connect(comp);
+  } catch { /* без реверба композиция всё равно соберётся */ }
+  const tone = (midi, start, dur, type, gain, bright = cfg.bright, pan = 0, detune = 0) => {
     if (start >= duration) return;
-    const osc = ctx.createOscillator(); osc.type = type; osc.frequency.value = midiFreq(midi);
+    const osc = ctx.createOscillator(); osc.type = type; osc.frequency.value = midiFreq(midi); osc.detune.value = detune;
     const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = bright;
     const env = ctx.createGain();
     env.gain.setValueAtTime(0, start);
@@ -1181,6 +1286,42 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
       const note = cfg.root + 12 + chord[i % chord.length] + (i % 8 >= 4 ? 12 : 0);
       tone(note, barStart + i * beat / 4, beat * 0.24, "triangle", 0.028 * level, cfg.bright, i % 2 ? 0.55 : -0.55);
     }
+    // Богаче гармония: септимы и ноны, струнный подъём и контрмелодия.
+    const extension = part === "chorus" ? 14 : 11;
+    tone(cfg.root + chord[0] + extension, barStart, bar * 1.02, "sine", 0.026 * level, 2800, 0.48, 4);
+    tone(cfg.root + chord[1] + 12, barStart + beat * 2, beat * 1.9, "triangle", 0.02 * level, 2400, -0.5, -5);
+    if (part === "chorus" || part === "verse") {
+      for (let i = 0; i < 4; i += 1) {
+        if (rand() < 0.18) continue;
+        const answerStep = Math.max(0, Math.min(cfg.scale.length * 2 - 1, motif[(i * 2 + 3) % motif.length] - 2));
+        const answerOctave = Math.floor(answerStep / cfg.scale.length);
+        const answerNote = cfg.root + cfg.scale[answerStep % cfg.scale.length] + answerOctave * 12;
+        const human = (rand() - 0.5) * 0.018;
+        tone(answerNote, barStart + i * beat + beat * 0.5 + human, beat * 0.72, "triangle", 0.045 * level, 3400, 0.46, 3);
+        tone(answerNote + 12, barStart + i * beat + beat * 0.5 + human, beat * 0.36, "sine", 0.014 * level, 4200, -0.42, -3);
+      }
+    }
+    // Живой бас: синкопы и проход к следующему аккорду.
+    const nextChord = cfg.chords[(b + 1) % cfg.chords.length];
+    tone(cfg.root + chord[0] - 5, barStart + beat * 3.5, beat * 0.42, "triangle", 0.075 * level, 1100, -0.12);
+    tone(cfg.root + nextChord[0] - 12, barStart + beat * 3.82, beat * 0.2, "sine", 0.09 * level, 900, 0.08);
+    // Щипковые ноты поверх арпеджио и шейкер шестнадцатыми.
+    for (let i = 0; i < 8; i += 1) {
+      if (rand() > density || rand() < 0.3) continue;
+      const pluckNote = cfg.root + 24 + chord[(i + 1) % chord.length];
+      tone(pluckNote, barStart + i * beat / 2 + beat / 4, beat * 0.18, "square", 0.012 * level, 5200, i % 2 ? -0.62 : 0.62);
+    }
+    for (let i = 0; i < 16; i += 1) {
+      if (part === "intro" && i % 2) continue;
+      noise(barStart + i * beat / 4, 0.028, (i % 4 === 2 ? 0.026 : 0.013) * cfg.drums * level, 9800);
+    }
+    // Подъём перед припевом и мягкий удар в его начале.
+    if (part === "verse" && (b + 1) % 4 === 2) {
+      noise(barStart + bar - beat, beat, 0.035 * cfg.drums, 2400, "bandpass");
+      tone(cfg.root + chord[0] + 24, barStart + bar - beat, beat, "sine", 0.025, 3600, 0);
+    }
+    if (part === "chorus" && b % 4 === 2) noise(barStart, 0.55, 0.055 * cfg.drums, 6200);
+
     // Ритм: бочка, малый барабан, хэты.
     for (let i = 0; i < 4; i += 1) {
       kick(barStart + i * beat, 0.34 * cfg.drums * level);
@@ -1191,7 +1332,11 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
     if (part === "chorus" && b % 4 === 3) {
       for (let i = 0; i < 8; i += 1) noise(barStart + bar - beat + i * beat / 8, 0.07, 0.05 * cfg.drums * level, 1900, "bandpass");
     }
-    if (part === "outro") tone(cfg.root + chord[0] + 12, barStart, bar * 1.15, "sine", 0.07, 2200, 0);
+    if (part === "outro") {
+      tone(cfg.root + chord[0] + 12, barStart, bar * 1.15, "sine", 0.07, 2200, 0);
+      for (const note of chord) tone(cfg.root + note + 12, barStart, bar * 1.18, "triangle", 0.032, 2600, note % 2 ? 0.4 : -0.4, note % 2 ? 4 : -4);
+      tone(cfg.root + chord[0] + 26, barStart, bar * 1.1, "sine", 0.022, 3200, 0);
+    }
   }
   return ctx.startRendering();
 }
@@ -1301,10 +1446,10 @@ async function makeMusic(prompt) {
   const { mood, tempo, duration } = studioSettings();
   const title = prompt || `Музыка Tabi: ${MUSIC_MOODS[mood].label}`;
   addMessage("user", "Музыка: " + title);
-  addMessage("assistant", "Сочиняю музыку со структурой: вступление, куплет, припев и финал; мелодия, аккорды, бас, арпеджио и ритм…");
+  addMessage("assistant", "Сочиняю богатую музыку: вступление, куплет, припев и финал; мелодия, контрмелодия, расширенные аккорды, живой бас, арпеджио, реверб и ритм…");
   const buffer = await composeMusic({ prompt: title, mood, tempo, duration });
   const src = URL.createObjectURL(audioBufferToWav(buffer));
-  addMediaMessage("audio", src, `Готово: ${MUSIC_MOODS[mood].label} музыка со структурой куплет/припев, ${tempo} ударов в минуту, ${duration} секунд. Собственная композиция Tabi в браузере, не нейросеть. Нажми ▶ и скачай файл.`);
+  addMediaMessage("audio", src, `Готово: ${MUSIC_MOODS[mood].label} музыка с контрмелодией, ревербом и структурой куплет/припев, ${tempo} ударов в минуту, ${duration} секунд. Собственная композиция Tabi в браузере, не нейросеть. Нажми ▶ и скачай файл.`);
 }
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -1325,6 +1470,98 @@ function wrapCanvasText(ctx, text, maxWidth) {
   }
   if (line) lines.push(line);
   return lines.slice(0, 3);
+}
+// Кинематографичные слои собственного видео Tabi. Это честный монтаж и
+// процедурная сцена в браузере, а не внешняя модель уровня Sora/Veo.
+function makeVideoForeground(prompt, width, height, rand) {
+  const scale = Math.min(1, 1920 / width);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.max(640, Math.round(width * scale));
+  canvas.height = Math.max(360, Math.round(height * scale));
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const t = String(prompt).toLowerCase();
+  ctx.fillStyle = "rgba(1,5,16,0.92)";
+  if (/город|улиц|дом|здан|мегаполис/.test(t)) {
+    let x = -W * 0.04;
+    while (x < W * 1.04) {
+      const bw = W * (0.045 + rand() * 0.075);
+      const bh = H * (0.16 + rand() * 0.3);
+      ctx.fillRect(x, H - bh, bw, bh);
+      ctx.fillRect(x + bw * 0.32, H - bh - H * 0.035, bw * 0.12, H * 0.04);
+      x += bw + W * (0.006 + rand() * 0.018);
+    }
+  } else if (/лес|природ|дерев|гор|луг|поле|снег|зима/.test(t)) {
+    ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, H * 0.86);
+    for (let x = 0; x <= W; x += W / 24) ctx.lineTo(x, H * (0.8 + Math.sin(x / 170 + rand() * 2) * 0.045 + rand() * 0.025));
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 34; i++) {
+      const x = rand() * W, base = H * (0.86 + rand() * 0.12), s = H * (0.1 + rand() * 0.2);
+      ctx.fillRect(x - s * 0.025, base - s * 0.25, s * 0.05, s * 0.28);
+      for (let j = 0; j < 3; j++) {
+        ctx.beginPath();
+        ctx.moveTo(x, base - s - j * s * 0.22);
+        ctx.lineTo(x - s * (0.34 - j * 0.06), base - s * 0.25 - j * s * 0.2);
+        ctx.lineTo(x + s * (0.34 - j * 0.06), base - s * 0.25 - j * s * 0.2);
+        ctx.closePath(); ctx.fill();
+      }
+    }
+  } else {
+    ctx.beginPath(); ctx.moveTo(0, H); ctx.lineTo(0, H * 0.88);
+    for (let x = 0; x <= W; x += W / 28) ctx.lineTo(x, H * (0.84 + Math.sin(x / 210 + rand() * 3) * 0.04 + rand() * 0.035));
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 18; i++) {
+      const x = rand() * W, y = H * (0.84 + rand() * 0.12), s = H * (0.025 + rand() * 0.07);
+      ctx.beginPath(); ctx.moveTo(x - s, H); ctx.lineTo(x, y); ctx.lineTo(x + s, H); ctx.closePath(); ctx.fill();
+    }
+  }
+  // Ветки по верхним углам работают как кинематографичная рамка кадра.
+  ctx.strokeStyle = "rgba(1,5,16,0.88)"; ctx.lineCap = "round";
+  for (let i = 0; i < 14; i++) {
+    const side = i % 2;
+    const sx = side ? W : 0, sy = H * rand() * 0.24;
+    const ex = sx + (side ? -1 : 1) * W * (0.08 + rand() * 0.15), ey = sy + H * (0.04 + rand() * 0.1);
+    ctx.lineWidth = Math.max(2, H * (0.004 + rand() * 0.007));
+    ctx.beginPath(); ctx.moveTo(sx, sy); ctx.quadraticCurveTo((sx + ex) / 2, sy - H * 0.025, ex, ey); ctx.stroke();
+    for (let j = 0; j < 5; j++) {
+      const lx = sx + (ex - sx) * (0.3 + j * 0.15), ly = sy + (ey - sy) * (0.3 + j * 0.15);
+      ctx.beginPath(); ctx.ellipse(lx, ly, W * (0.012 + rand() * 0.018), H * (0.008 + rand() * 0.012), rand() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  return canvas;
+}
+function makeVideoGrade(width, height) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 960; canvas.height = Math.max(360, Math.round(960 * height / width));
+  const ctx = canvas.getContext("2d");
+  const W = canvas.width, H = canvas.height;
+  const grade = ctx.createLinearGradient(0, 0, W, H);
+  grade.addColorStop(0, "rgba(10,70,130,0.20)");
+  grade.addColorStop(0.48, "rgba(255,255,255,0)");
+  grade.addColorStop(1, "rgba(255,126,34,0.18)");
+  ctx.fillStyle = grade; ctx.fillRect(0, 0, W, H);
+  const vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.32, W / 2, H / 2, Math.max(W, H) * 0.72);
+  vignette.addColorStop(0, "rgba(0,0,0,0)");
+  vignette.addColorStop(0.72, "rgba(0,0,0,0.12)");
+  vignette.addColorStop(1, "rgba(0,0,0,0.52)");
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
+  const topShadow = ctx.createLinearGradient(0, 0, 0, H * 0.28);
+  topShadow.addColorStop(0, "rgba(0,0,0,0.34)"); topShadow.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = topShadow; ctx.fillRect(0, 0, W, H * 0.28);
+  return canvas;
+}
+function makeFilmGrain(rand) {
+  const canvas = document.createElement("canvas");
+  canvas.width = 256; canvas.height = 256;
+  const ctx = canvas.getContext("2d");
+  const image = ctx.createImageData(256, 256);
+  for (let i = 0; i < image.data.length; i += 4) {
+    const value = Math.floor(rand() * 255);
+    image.data[i] = value; image.data[i + 1] = value; image.data[i + 2] = value;
+    image.data[i + 3] = Math.floor(rand() * 42);
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
 }
 async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "landscape", videoQuality = "720p") {
   // Настоящий монтаж в браузере: движение камеры, переходы, частицы,
@@ -1383,28 +1620,113 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
         : "Браузер остановил запись видео. Попробуй ещё раз или выбери качество ниже."
     ));
   });
-  const rand = seededRandom(hashSeed(prompt));
-  const particles = Array.from({ length: 70 }, () => ({
-    x: rand(), y: rand(), r: (1 + rand() * 2.6) * overlayScale, s: 0.008 + rand() * 0.03, o: 0.25 + rand() * 0.6,
+  const rand = seededRandom(hashSeed(prompt + "cinematic"));
+  const foreground = makeVideoForeground(prompt, canvas.width, canvas.height, rand);
+  const gradeOverlay = makeVideoGrade(canvas.width, canvas.height);
+  const grainTile = makeFilmGrain(rand);
+  const grainPattern = ctx.createPattern(grainTile, "repeat");
+  // Три глубины частиц: дальние мелкие и медленные, ближние крупнее и быстрее.
+  const particles = Array.from({ length: 130 }, (_, i) => {
+    const depth = i % 3;
+    return {
+      x: rand(), y: rand(), depth,
+      r: (0.7 + depth * 1.15 + rand() * 1.8) * overlayScale,
+      s: 0.006 + depth * 0.014 + rand() * 0.02,
+      drift: (rand() - 0.5) * (0.008 + depth * 0.012),
+      o: 0.16 + depth * 0.16 + rand() * 0.42,
+    };
+  });
+  const fogBands = Array.from({ length: 6 }, (_, i) => ({
+    y: 0.48 + i * 0.085, speed: (i % 2 ? -1 : 1) * (0.006 + i * 0.0025),
+    alpha: 0.05 + i * 0.018, phase: rand() * Math.PI * 2,
   }));
-  const drawScene = (img, index, t, alpha) => {
-    // Движение камеры: приближение, отъезд и панорама по очереди.
-    const moves = [
-      { from: 1.06, to: 1.26, x: -42, y: -14 },
-      { from: 1.28, to: 1.07, x: 44, y: 12 },
-      { from: 1.12, to: 1.24, x: -58, y: 18 },
-      { from: 1.18, to: 1.18, x: 72, y: -8 },
-      { from: 1.08, to: 1.3, x: 0, y: -34 },
-      { from: 1.24, to: 1.1, x: -30, y: 34 },
-      { from: 1.05, to: 1.2, x: 36, y: -20 },
-    ];
-    const move = moves[index % moves.length];
-    const eased = t * t * (3 - 2 * t);
-    const scale = Math.max(canvas.width / img.width, canvas.height / img.height) * (move.from + (move.to - move.from) * eased);
+  const cameraMoves = [
+    { from: 1.06, to: 1.26, x: -42, y: -14 },
+    { from: 1.28, to: 1.07, x: 44, y: 12 },
+    { from: 1.12, to: 1.24, x: -58, y: 18 },
+    { from: 1.18, to: 1.18, x: 72, y: -8 },
+    { from: 1.08, to: 1.3, x: 0, y: -34 },
+    { from: 1.24, to: 1.1, x: -30, y: 34 },
+    { from: 1.05, to: 1.2, x: 36, y: -20 },
+  ];
+  const smooth = (t) => {
+    const x = Math.max(0, Math.min(1, t));
+    return x * x * x * (x * (x * 6 - 15) + 10);
+  };
+  const drawScene = (img, index, t, alpha, elapsed, focusBlur = 0) => {
+    // Плавная камера: мягкий старт/стоп, лёгкое дыхание и микродвижение руки.
+    const move = cameraMoves[index % cameraMoves.length];
+    const eased = smooth(t);
+    const breathe = 1 + Math.sin(elapsed / 2600 + index) * 0.006;
+    const handheldX = Math.sin(elapsed / 910 + index * 2.1) * 3.2 * overlayScale;
+    const handheldY = Math.cos(elapsed / 1170 + index) * 2.4 * overlayScale;
+    const scale = Math.max(canvas.width / img.width, canvas.height / img.height)
+      * (move.from + (move.to - move.from) * eased) * breathe;
     const w = img.width * scale, h = img.height * scale;
     ctx.save();
     ctx.globalAlpha = alpha;
-    ctx.drawImage(img, (canvas.width - w) / 2 + move.x * overlayScale * eased, (canvas.height - h) / 2 + move.y * overlayScale * eased, w, h);
+    try {
+      ctx.filter = `saturate(${1.08 + eased * 0.08}) contrast(1.06) brightness(${0.98 + eased * 0.04})${focusBlur ? ` blur(${focusBlur * overlayScale}px)` : ""}`;
+    } catch { /* фильтр просто не применится в старом браузере */ }
+    ctx.drawImage(
+      img,
+      (canvas.width - w) / 2 + move.x * overlayScale * eased + handheldX,
+      (canvas.height - h) / 2 + move.y * overlayScale * eased + handheldY,
+      w, h
+    );
+    ctx.restore();
+  };
+  const drawParallaxForeground = (index, t, elapsed, alpha = 1) => {
+    // Передний план движется быстрее фона — отсюда ощущение глубины.
+    const move = cameraMoves[index % cameraMoves.length];
+    const eased = smooth(t);
+    const zoom = 1.08 + eased * 0.07;
+    const w = canvas.width * zoom, h = canvas.height * zoom;
+    const x = (canvas.width - w) / 2 - move.x * overlayScale * eased * 1.9
+      + Math.sin(elapsed / 1500 + index) * 5 * overlayScale;
+    const y = (canvas.height - h) / 2 - move.y * overlayScale * eased * 1.35;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    try { ctx.filter = `blur(${Math.max(0.6, overlayScale * 0.7)}px)`; } catch { /* без размытия */ }
+    ctx.drawImage(foreground, x, y, w, h);
+    ctx.restore();
+  };
+  const drawFogAndLight = (elapsed) => {
+    // Движущийся туман между фоном и передним планом.
+    for (const band of fogBands) {
+      const cx = canvas.width * (0.5 + Math.sin(elapsed / 1000 * band.speed * 10 + band.phase) * 0.16);
+      const cy = canvas.height * band.y + Math.sin(elapsed / 2300 + band.phase) * canvas.height * 0.012;
+      const fog = ctx.createRadialGradient(cx, cy, 10 * overlayScale, cx, cy, canvas.width * 0.58);
+      fog.addColorStop(0, `rgba(226,242,255,${band.alpha})`);
+      fog.addColorStop(1, "rgba(226,242,255,0)");
+      ctx.fillStyle = fog;
+      ctx.beginPath();
+      ctx.ellipse(cx, cy, canvas.width * 0.58, canvas.height * 0.075, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Живой свет: пульсирующее свечение и медленные лучи.
+    const pulse = 0.16 + Math.sin(elapsed / 1800) * 0.035;
+    const glow = ctx.createRadialGradient(canvas.width * 0.84, 90 * overlayScale, 40 * overlayScale, canvas.width * 0.84, 90 * overlayScale, Math.max(canvas.width, canvas.height) * 0.58);
+    glow.addColorStop(0, `rgba(125,211,252,${pulse})`);
+    glow.addColorStop(0.45, "rgba(251,191,36,0.07)");
+    glow.addColorStop(1, "rgba(34,211,238,0)");
+    ctx.save();
+    ctx.globalCompositeOperation = "screen";
+    ctx.fillStyle = glow; ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.translate(canvas.width * 0.84, 90 * overlayScale);
+    ctx.rotate(Math.sin(elapsed / 5200) * 0.08);
+    for (let i = 0; i < 5; i++) {
+      const angle = 0.65 + i * 0.34;
+      const ray = ctx.createLinearGradient(0, 0, Math.cos(angle) * canvas.width, Math.sin(angle) * canvas.height);
+      ray.addColorStop(0, "rgba(255,240,190,0.10)");
+      ray.addColorStop(1, "rgba(255,240,190,0)");
+      ctx.fillStyle = ray;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(angle - 0.025) * canvas.width, Math.sin(angle - 0.025) * canvas.height);
+      ctx.lineTo(Math.cos(angle + 0.025) * canvas.width, Math.sin(angle + 0.025) * canvas.height);
+      ctx.closePath(); ctx.fill();
+    }
     ctx.restore();
   };
   try {
@@ -1426,27 +1748,52 @@ async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "lan
       const t = Math.min(1, local / perSceneMs);
       ctx.fillStyle = "#050b1c";
       ctx.fillRect(0, 0, canvas.width, canvas.height);
-      drawScene(images[index], index, t, 1);
+      drawScene(images[index], index, t, 1, elapsed);
+      let transitionMix = 0;
       if (local > perSceneMs - fadeMs && index < images.length - 1) {
-        const mix = (local - (perSceneMs - fadeMs)) / fadeMs;
+        transitionMix = smooth((local - (perSceneMs - fadeMs)) / fadeMs);
         ctx.save();
-        if (index % 3 === 1) ctx.translate(canvas.width * (1 - mix) * 0.16, 0);
-        if (index % 3 === 2) { ctx.translate(canvas.width / 2, canvas.height / 2); ctx.scale(0.96 + mix * 0.04, 0.96 + mix * 0.04); ctx.translate(-canvas.width / 2, -canvas.height / 2); }
-        drawScene(images[index + 1], index + 1, 0, mix);
+        if (index % 3 === 1) ctx.translate(canvas.width * (1 - transitionMix) * 0.16, 0);
+        if (index % 3 === 2) { ctx.translate(canvas.width / 2, canvas.height / 2); ctx.scale(0.96 + transitionMix * 0.04, 0.96 + transitionMix * 0.04); ctx.translate(-canvas.width / 2, -canvas.height / 2); }
+        // Переход с перефокусировкой: новая сцена входит из мягкого размытия.
+        drawScene(images[index + 1], index + 1, 0, transitionMix, elapsed, (1 - transitionMix) * 5);
         ctx.restore();
       }
-      // Свет и частицы поверх кадра.
-      const glow = ctx.createRadialGradient(canvas.width * 0.84, 90 * overlayScale, 40 * overlayScale, canvas.width * 0.84, 90 * overlayScale, Math.max(canvas.width, canvas.height) * 0.55);
-      glow.addColorStop(0, "rgba(34,211,238,0.20)");
-      glow.addColorStop(1, "rgba(34,211,238,0)");
-      ctx.fillStyle = glow; ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.fillStyle = "#bfe9ff";
+      // Глубина кадра: туман и свет, затем быстрый передний план.
+      drawFogAndLight(elapsed);
+      drawParallaxForeground(index, t, elapsed, 0.92);
+      if (transitionMix > 0) drawParallaxForeground(index + 1, 0, elapsed, transitionMix * 0.35);
+      // Частицы трёх глубин поверх сцены.
+      ctx.fillStyle = "#dff4ff";
       for (const p of particles) {
         const y = ((p.y - elapsed / 1000 * p.s) % 1 + 1) % 1;
+        const x = ((p.x + elapsed / 1000 * p.drift) % 1 + 1) % 1;
         ctx.globalAlpha = p.o * (0.55 + 0.45 * Math.sin(elapsed / 700 + p.x * 9));
-        ctx.beginPath(); ctx.arc(p.x * canvas.width, y * canvas.height, p.r, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(x * canvas.width, y * canvas.height, p.r, 0, Math.PI * 2); ctx.fill();
       }
       ctx.globalAlpha = 1;
+      // Цветокоррекция, виньетка и киноплёночное зерно.
+      ctx.save();
+      ctx.globalCompositeOperation = "overlay";
+      ctx.globalAlpha = 0.72;
+      ctx.drawImage(gradeOverlay, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      ctx.drawImage(gradeOverlay, 0, 0, canvas.width, canvas.height);
+      if (grainPattern) {
+        ctx.save();
+        ctx.globalAlpha = 0.16;
+        ctx.translate(-Math.floor(rand() * 256), -Math.floor(rand() * 256));
+        ctx.fillStyle = grainPattern;
+        ctx.fillRect(0, 0, canvas.width + 256, canvas.height + 256);
+        ctx.restore();
+      }
+      // Тонкие кинематографичные полосы только для широкого формата.
+      if (videoFormat === "landscape") {
+        const bar = Math.round(canvas.height * 0.045 * Math.min(1, elapsed / 700));
+        ctx.fillStyle = "rgba(0,0,0,0.92)";
+        ctx.fillRect(0, 0, canvas.width, bar);
+        ctx.fillRect(0, canvas.height - bar, canvas.width, bar);
+      }
       // Затемнение снизу и подпись.
       const shadeTop = canvas.height * 0.64;
       const shade = ctx.createLinearGradient(0, shadeTop, 0, canvas.height);
@@ -1501,7 +1848,7 @@ async function makeVideo(prompt) {
   const qualityLabel = videoQualityConfig(videoQuality).label;
   const formatLabel = videoFormat === "portrait" ? "9:16" : videoFormat === "square" ? "1:1" : "16:9";
   addMessage("user", "Видео: " + prompt);
-  addMessage("assistant", `Генерирую ${videoScenes} сцен сразу в ${width}×${height}, сочиняю музыку и монтирую ${qualityLabel}-видео ${formatLabel}: движение камеры, переходы и подписи.${videoQuality === "4k" ? " Честно: 4K даст большой файл и сильную нагрузку, телефон может нагреться или тормозить." : ""} Это собственный монтаж Tabi, не нейросетевое видео.`);
+  addMessage("assistant", `Генерирую ${videoScenes} сцен сразу в ${width}×${height}, сочиняю музыку и монтирую кинематографичное ${qualityLabel}-видео ${formatLabel}: параллакс слоёв, плавная камера, туман, свет и тени, цветокоррекция, зерно и виньетка.${videoQuality === "4k" ? " Честно: 4K даст большой файл и сильную нагрузку, телефон может нагреться или тормозить." : ""} Это собственный монтаж Tabi, не внешняя модель уровня Sora/Veo.`);
   const sceneWords = [
     "opening scene, wide establishing shot",
     "story develops, new angle",
@@ -1526,7 +1873,7 @@ async function makeVideo(prompt) {
   addMediaMessage(
     "video",
     src,
-    `Готово: ${qualityLabel}-видео ${width}×${height}, ${sizeMb} МБ, из ${videoScenes} сцен с движением камеры, переходами, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Предпросмотр выше, кнопка скачивания ниже. Собственный монтаж Tabi в браузере, не нейросеть. В истории чата видео не сохраняется.`,
+    `Готово: кинематографичное ${qualityLabel}-видео ${width}×${height}, ${sizeMb} МБ, из ${videoScenes} сцен с параллаксом, плавной камерой, туманом, светом, цветокоррекцией, зерном, виньеткой, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Предпросмотр выше, кнопка скачивания ниже. Собственный монтаж Tabi в браузере, честно не качество Sora/Veo. В истории чата видео не сохраняется.`,
     `${videoQuality}.${ext}`
   );
 }
