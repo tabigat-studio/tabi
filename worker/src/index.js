@@ -227,7 +227,29 @@ async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
     if (!path.startsWith("/api/")) {
-      return env.ASSETS ? env.ASSETS.fetch(request) : err(404, "Не найдено");
+      if (!env.ASSETS) return err(404, "Не найдено");
+      const assetResponse = await env.ASSETS.fetch(request);
+      const types = {
+        "/": "text/html; charset=utf-8",
+        "/index.html": "text/html; charset=utf-8",
+        "/app.js": "text/javascript; charset=utf-8",
+        "/sw.js": "text/javascript; charset=utf-8",
+        "/style.css": "text/css; charset=utf-8",
+        "/manifest.webmanifest": "application/manifest+json; charset=utf-8",
+        "/tabi-logo.webp": "image/webp",
+      };
+      const type = types[path];
+      if (!type) return assetResponse;
+      const headers = new Headers(assetResponse.headers);
+      headers.set("content-type", type);
+      if (path === "/" || path.endsWith(".html") || path.endsWith(".js") || path.endsWith(".css")) {
+        headers.set("cache-control", "no-cache");
+      }
+      return new Response(assetResponse.body, {
+        status: assetResponse.status,
+        statusText: assetResponse.statusText,
+        headers,
+      });
     }
     if (path === "/api/health") {
       return json({
