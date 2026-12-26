@@ -1,0 +1,1 @@
+{"description":"Tabi — свой ИИ Tabigat Studio: аккаунты, личные чаты и память на Cloudflare Workers и D1","name":"tabi-tabigat-studio","private":true,"scripts":{"check":"node --check worker/src/index.js && node --check public/app.js","dev":"wrangler dev"},"version":"0.1.0"}

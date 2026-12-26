@@ -1,0 +1,3 @@
+# Скопируй в .dev.vars только локально. Настоящие ключи сюда не коммитить,
+# на проде — только `wrangler secret put MODEL_API_KEY`.
+MODEL_API_KEY=

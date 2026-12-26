@@ -1,0 +1,51 @@
+name = "tabi"
+main = "worker/src/index.js"
+compatibility_date = "2026-12-01"
+
+# Статика чата. Worker обрабатывает /api/*, остальное отдаёт из public/.
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = ["/api/*"]
+
+# Бесплатный Workers AI: ключ не нужен, доступ даёт привязка к аккаунту Cloudflare.
+# remote = true нужен, чтобы и локальный `wrangler dev` ходил в настоящий
+# Workers AI аккаунта; такие запросы тоже тратят бесплатный дневной лимит.
+[ai]
+binding = "AI"
+remote = true
+
+# База памяти и аккаунтов. ID подставит Даниэль после создания D1,
+# либо wrangler создаст базу командой из README. Секретов здесь нет.
+[[d1_databases]]
+binding = "DB"
+database_name = "tabigat-ai-db"
+database_id = "3103baf1-982a-48bd-adc7-1b0a5f21c98a"
+migrations_dir = "migrations"
+
+[vars]
+# Почта владельца: аккаунт с этой почтой получит роль owner при регистрации.
+OWNER_EMAIL = "malyuskinyt@gmail.com"
+# Основной бесплатный путь: открытая модель Cloudflare Workers AI через env.AI.
+# Бесплатный пул аккаунта общий для всех пользователей Tabi: 10 000 нейронов
+# в сутки, сброс в 00:00 UTC. На Workers Free после исчерпания запросы честно
+# завершаются ошибкой, а не платным счётом.
+WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast"
+# Картинки: та же бесплатная привязка Workers AI, без ключа.
+WORKERS_AI_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+# Видео: бесплатной видеомодели в пуле нейронов Cloudflare нет, поэтому видео
+# собирается в браузере из сгенерированных кадров. Это точка подключения
+# настоящей видеомодели на будущее, пока пустая.
+VIDEO_MODEL = ""
+MAX_OUTPUT_TOKENS = "512"
+# Запасной OpenAI-совместимый путь. Работает только если Даниэль сам добавит
+# секрет MODEL_API_KEY через `wrangler secret put` и задаст MODEL_NAME.
+# Ключ никогда не кладётся в этот файл, код или чат.
+MODEL_API_URL = "https://api.openai.com/v1/chat/completions"
+MODEL_NAME = ""
+# Лимиты
+MAX_MESSAGE_CHARS = "4000"
+RATE_LIMIT_PER_MINUTE = "20"
+DAILY_MESSAGE_LIMIT_PER_USER = "50"
+DAILY_IMAGE_LIMIT_PER_USER = "10"
+SESSION_DAYS = "30"
