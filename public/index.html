@@ -31,7 +31,7 @@
       <span class="eyebrow">Свой ИИ · Tabigat Studio</span>
       <img class="hero-logo" src="tabi-logo.webp" alt="Логотип Tabi" width="132" height="132">
       <h1>Tabi</h1>
-      <p class="hero-lead">Собственный ИИ со своим мозгом 1.2 без чужих моделей: код, тексты, картинки, видео, музыка и голос.</p>
+      <p class="hero-lead">Собственный ИИ со своим мозгом 1.3 без чужих моделей: код, тексты, картинки, видео, музыка, голос, сайты и плагины.</p>
       <ul class="feature-row" aria-label="Возможности Tabi">
         <li>Код</li><li>Картинки</li><li>Видео</li><li>Музыка</li><li>Голос</li><li>Память</li>
       </ul>
@@ -86,7 +86,7 @@
         <h2>Модерация</h2>
         <ul id="admin-users"></ul>
       </div>
-      <p class="side-note">Собственный мозг Tabi 1.2 · без внешних ИИ-моделей</p>
+      <p class="side-note">Собственный мозг Tabi 1.3 · без внешних ИИ-моделей</p>
     </aside>
 
     <div class="chatbox">
@@ -94,7 +94,7 @@
         <button id="sidebar-open" type="button" class="icon-btn" aria-label="Открыть чаты">☰</button>
         <div class="chat-title">
           <strong>Tabi</strong>
-          <span id="model-label">Собственный мозг Tabi 1.2 · без внешних ИИ-моделей</span>
+          <span id="model-label">Собственный мозг Tabi 1.3 · без внешних ИИ-моделей</span>
         </div>
         <button id="settings-open" type="button" class="ghost-btn settings-btn" aria-label="Открыть настройки голоса и студии">Настройки</button>
       </div>
@@ -110,12 +110,13 @@
           <button type="button" data-prompt="Идеи для Mystery World">Идеи</button>
         </div>
         <form id="chat-form">
-          <textarea id="message" rows="1" maxlength="4000" placeholder="Спроси Tabi или опиши картинку, музыку и видео…" required></textarea>
+          <textarea id="message" rows="1" maxlength="4000" placeholder="Спроси Tabi или опиши картинку, музыку, видео и сайт…" required></textarea>
           <div class="composer-tools" aria-label="Инструменты Tabi">
             <button type="button" id="composer-voice" class="tool-btn" aria-label="Голос и автоозвучка">Голос</button>
             <button type="button" id="make-image" class="tool-btn">Картинка</button>
             <button type="button" id="make-music" class="tool-btn">Музыка</button>
             <button type="button" id="make-video" class="tool-btn">Видео</button>
+            <button type="button" id="make-site" class="tool-btn">Сайт</button>
             <button class="primary send-btn" type="submit" aria-label="Отправить сообщение">↑</button>
           </div>
         </form>
@@ -127,22 +128,30 @@
     <div id="settings-backdrop" class="settings-backdrop hidden"></div>
     <section id="settings-panel" class="settings-panel hidden" aria-labelledby="settings-title">
       <div class="settings-head">
-        <div><h2 id="settings-title">Настройки Tabi</h2><p>Голос, музыка и видео аккуратно спрятаны здесь.</p></div>
+        <div><h2 id="settings-title">Настройки Tabi</h2><p>Голос, плагины, генераторы и сайты аккуратно спрятаны здесь.</p></div>
         <button id="settings-close" type="button" class="icon-btn" aria-label="Закрыть настройки">×</button>
       </div>
       <section class="voice-panel" aria-labelledby="voice-title">
         <div class="voice-panel-head">
-          <div><h3 id="voice-title">Голос Tabi</h3><p>Выбери голос устройства и скорость речи.</p></div>
+          <div><h3 id="voice-title">Наши голоса Tabigat Studio</h3><p>Фирменные настройки русского голоса устройства: высота, скорость и характер. Это не клонирование настоящего голоса.</p></div>
           <button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="false">Автоозвучка: выключена</button>
         </div>
         <div class="voice-controls">
-          <label class="voice-field voice-field-main">Голос
+          <label class="voice-field voice-field-main">Наш голос
+            <select id="voice-preset" aria-label="Выбрать фирменный голос Tabigat Studio">
+              <option value="malik">Малик молодой</option>
+              <option value="tabi" selected>Таби дружелюбный</option>
+              <option value="daniel">Даниэль руководитель</option>
+              <option value="custom">Свой вручную</option>
+            </select>
+          </label>
+          <label class="voice-field voice-field-main">Голос устройства
             <select id="voice-select" aria-label="Выбрать голос Tabi"></select>
           </label>
           <label class="voice-field">Скорость
             <select id="voice-rate" aria-label="Скорость речи">
               <option value="0.8">Медленно</option><option value="0.9">Спокойно</option>
-              <option value="1">Обычная</option><option value="1.1">Быстрее</option><option value="1.25">Быстро</option>
+              <option value="0.94">Руководитель</option><option value="0.98">Дружелюбная</option><option value="1">Обычная</option><option value="1.02">Молодая</option><option value="1.1">Быстрее</option><option value="1.25">Быстро</option>
             </select>
           </label>
           <button type="button" id="voice-preview" class="ghost-btn voice-preview">Послушать</button>
@@ -171,8 +180,37 @@
               <option value="15">15 секунд</option><option value="24" selected>24 секунды</option><option value="40">40 секунд</option>
             </select>
           </label>
+          <label class="voice-field">Стиль картинки
+            <select id="image-style" aria-label="Стиль картинки">
+              <option value="cinematic" selected>Кинематографичная</option><option value="poster">Постер</option>
+              <option value="neon">Неон</option><option value="watercolor">Акварель</option>
+              <option value="pixel">Пиксель-арт</option><option value="minimal">Минимализм</option>
+            </select>
+          </label>
+          <label class="voice-field">Формат картинки
+            <select id="image-format" aria-label="Формат картинки">
+              <option value="square" selected>Квадрат</option><option value="landscape">Широкая</option><option value="portrait">Вертикальная</option>
+            </select>
+          </label>
+          <label class="voice-field">Формат видео
+            <select id="video-format" aria-label="Формат видео">
+              <option value="landscape" selected>Широкое 16:9</option><option value="portrait">Вертикальное 9:16</option><option value="square">Квадрат 1:1</option>
+            </select>
+          </label>
+          <label class="voice-field">Сцен в видео
+            <select id="video-scenes" aria-label="Число сцен в видео">
+              <option value="3">3 сцены</option><option value="5" selected>5 сцен</option><option value="7">7 сцен</option>
+            </select>
+          </label>
           <label class="studio-check"><input type="checkbox" id="video-music" checked> Музыка в видео</label>
         </div>
+      </section>
+      <section class="voice-panel plugins-panel" aria-labelledby="plugins-title">
+        <div class="voice-panel-head">
+          <div><h3 id="plugins-title">Плагины Tabi</h3><p>Собственные инструменты Tabi. Выключенный плагин честно не работает.</p></div>
+        </div>
+        <div id="plugins-list" class="plugins-list"></div>
+        <p class="voice-hint">Это не чужие подключения: все плагины живут в коде Tabi и браузере, без внешних моделей.</p>
       </section>
     </section>
   </section>

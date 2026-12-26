@@ -10,11 +10,20 @@ const voiceSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance"
 let autoVoice = false;
 let selectedVoiceKey = "";
 let voiceRate = 1;
+let voicePreset = "tabi";
+const VOICE_PRESETS = {
+  malik: { label: "Малик молодой", pitch: 1.12, rate: 1.02, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Привет, Даниэль! Это настройка голоса «Малик молодой»: молодой, бодрый и командный." },
+  tabi: { label: "Таби дружелюбный", pitch: 1.18, rate: 0.98, prefer: ["milena","katya","anna","elena","female","жен"], phrase: "Привет! Я Tabi, дружелюбный помощник Tabigat Studio. Так звучит мой фирменный голос." },
+  daniel: { label: "Даниэль руководитель", pitch: 0.88, rate: 0.94, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Говорит настройка «Даниэль руководитель»: спокойно, уверенно и по делу." },
+  custom: { label: "Свой вручную", pitch: 1, rate: 1, prefer: [], phrase: "Привет! Это твой ручной выбор голоса устройства." },
+};
 try {
   autoVoice = localStorage.getItem("tabi-auto-voice") === "1";
   selectedVoiceKey = localStorage.getItem("tabi-voice") || "";
   const savedRate = Number(localStorage.getItem("tabi-voice-rate"));
-  if ([0.8, 0.9, 1, 1.1, 1.25].includes(savedRate)) voiceRate = savedRate;
+  if ([0.8, 0.9, 0.94, 0.98, 1, 1.02, 1.1, 1.25].includes(savedRate)) voiceRate = savedRate;
+  const savedPreset = localStorage.getItem("tabi-voice-preset");
+  if (savedPreset && VOICE_PRESETS[savedPreset]) voicePreset = savedPreset;
 } catch { /* localStorage может быть недоступен */ }
 let speakingToken = 0;
 let activeSpeakButton = null;
@@ -42,6 +51,13 @@ function availableVoices() {
 }
 function selectedVoice() {
   const voices = availableVoices();
+  const preset = VOICE_PRESETS[voicePreset];
+  if (preset && voicePreset !== "custom") {
+    const russian = voices.filter((voice) => (voice.lang || "").toLowerCase().startsWith("ru"));
+    const preferred = russian.find((voice) => preset.prefer.some((word) => String(voice.name).toLowerCase().includes(word)));
+    if (preferred) return preferred;
+    if (russian.length) return russian[0];
+  }
   return voices.find((voice) => voiceKey(voice) === selectedVoiceKey)
     || voices.find((voice) => (voice.lang || "").toLowerCase() === "ru-ru")
     || voices.find((voice) => (voice.lang || "").toLowerCase().startsWith("ru"))
@@ -68,11 +84,13 @@ function friendlyVoiceName(voice) {
 }
 function renderVoiceSettings() {
   const select = $("voice-select");
+  const presetSelect = $("voice-preset");
   const rateSelect = $("voice-rate");
   const preview = $("voice-preview");
   const hint = $("voice-hint");
   if (!select || !rateSelect || !preview || !hint) return;
   rateSelect.value = String(voiceRate);
+  if (presetSelect) presetSelect.value = voicePreset;
   if (!voiceSupported) {
     select.innerHTML = "";
     const option = document.createElement("option");
@@ -106,9 +124,11 @@ function renderVoiceSettings() {
   const current = selectedVoice();
   if (current) select.value = voiceKey(current);
   const russianCount = voices.filter((voice) => (voice.lang || "").toLowerCase().startsWith("ru")).length;
-  hint.textContent = russianCount
-    ? `Русских голосов на этом устройстве: ${russianCount}. Они стоят первыми, выбор сохраняется в этом браузере.`
-    : "Русского голоса на этом устройстве не нашлось, поэтому Tabi будет читать выбранным голосом. На iPhone русский голос можно добавить в Настройки → Универсальный доступ → Устный контент → Голоса.";
+  const presetLabel = VOICE_PRESETS[voicePreset]?.label || "Таби дружелюбный";
+  hint.textContent = (russianCount
+    ? `Наш голос: «${presetLabel}». Русских голосов на этом устройстве: ${russianCount}, выбор сохраняется в этом браузере. `
+    : `Наш голос: «${presetLabel}», но русского голоса на устройстве не нашлось. На iPhone его можно добавить в Настройки → Универсальный доступ → Устный контент → Голоса. `)
+    + "Честно: это фирменные настройки высоты и скорости голоса устройства, а не клонирование настоящего голоса Малика или Даниэля.";
 }
 if (voiceSupported && window.speechSynthesis.addEventListener) {
   // Голоса на многих устройствах появляются не сразу, а чуть позже загрузки.
@@ -167,7 +187,7 @@ function stopSpeech() {
   resetSpeakButton();
 }
 function speakText(text, button = null) {
-  if (!voiceSupported) return;
+  if (!voiceSupported || !pluginEnabled("voice")) return;
   const clean = textForSpeech(text);
   if (!clean) return;
   const token = ++speakingToken;
@@ -188,7 +208,7 @@ function speakText(text, button = null) {
       utterance.lang = voice?.lang || "ru-RU";
       if (voice) utterance.voice = voice;
       utterance.rate = voiceRate;
-      utterance.pitch = 1;
+      utterance.pitch = VOICE_PRESETS[voicePreset]?.pitch || 1;
       if (index === chunks.length - 1) {
         const done = () => { if (token === speakingToken) resetSpeakButton(); };
         utterance.onend = done;
@@ -204,7 +224,7 @@ function speakText(text, button = null) {
 function primeSpeech() {
   // iPhone разрешает голос после нажатия человека. Тихая фраза при отправке
   // сообщения открывает голос, чтобы ответ потом прочитался сам.
-  if (!voiceSupported || !autoVoice) return;
+  if (!voiceSupported || !autoVoice || !pluginEnabled("voice")) return;
   try {
     const utterance = new SpeechSynthesisUtterance(" ");
     const voice = selectedVoice();
@@ -243,6 +263,206 @@ function makeSpeakButton(text) {
   };
   return btn;
 }
+
+
+// ===== Плагины Tabi 1.3: собственные инструменты, без чужих подключений =====
+const PLUGIN_DEFS = [
+  ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
+  ["images", "Картинки", "Собственные процедурные сцены в браузере"],
+  ["video", "Видео", "Монтаж сцен, камера, переходы, подписи и музыка"],
+  ["music", "Музыка", "Композиция: куплет, припев, инструменты и ритм"],
+  ["voice", "Голос", "Выбор голоса устройства и автоозвучка"],
+  ["memory", "Память", "Личные записи аккаунта и обучение через «Запомни»"],
+  ["sites", "Сайты и приложения", "Конструктор HTML/CSS/JS с предпросмотром"],
+  ["math", "Математика", "Расчёты, проценты, уравнения и логика"],
+  ["texts", "Тексты", "Исправить, сократить, письмо, пост и сценарий"],
+];
+let tabiPlugins = Object.fromEntries(PLUGIN_DEFS.map(([key]) => [key, true]));
+try {
+  const saved = JSON.parse(localStorage.getItem("tabi-plugins") || "{}");
+  for (const [key] of PLUGIN_DEFS) if (typeof saved[key] === "boolean") tabiPlugins[key] = saved[key];
+} catch { /* плагины останутся включёнными */ }
+function pluginEnabled(key) { return tabiPlugins[key] !== false; }
+function pluginLabel(key) { return PLUGIN_DEFS.find(([k]) => k === key)?.[1] || key; }
+function requirePlugin(key) {
+  if (pluginEnabled(key)) return true;
+  const message = `Плагин «${pluginLabel(key)}» сейчас выключен в настройках Tabi, поэтому честно не работаю с ним. Включи его в «Настройки» → «Плагины Tabi».`;
+  $("chat-error").textContent = message;
+  addMessage("assistant", message, { noActions: true });
+  return false;
+}
+function renderPlugins() {
+  const box = $("plugins-list");
+  if (!box) return;
+  box.innerHTML = "";
+  for (const [key, label, desc] of PLUGIN_DEFS) {
+    const card = document.createElement("label");
+    card.className = "plugin-card" + (pluginEnabled(key) ? "" : " off");
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.checked = pluginEnabled(key);
+    input.setAttribute("aria-label", `Плагин ${label}`);
+    input.onchange = () => {
+      tabiPlugins[key] = input.checked;
+      try { localStorage.setItem("tabi-plugins", JSON.stringify(tabiPlugins)); } catch { /* выбор не сохранится */ }
+      if (key === "voice" && !input.checked) { autoVoice = false; stopSpeech(); renderVoiceToggle(); }
+      renderPlugins();
+    };
+    const text = document.createElement("span");
+    const strong = document.createElement("strong"); strong.textContent = label;
+    const small = document.createElement("small"); small.textContent = desc;
+    text.append(strong, small);
+    card.append(input, text);
+    box.appendChild(card);
+  }
+}
+
+// ===== Конструктор сайтов и приложений Tabi 1.3 =====
+// Собирает готовый HTML/CSS/JS прямо в браузере: предпросмотр в чате,
+// скачивание файла и открытие предпросмотра. Внешних моделей нет.
+function escapeHtml(text) {
+  return String(text).replace(/[&<>"']/g, (ch) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[ch]));
+}
+function siteTemplate(prompt) {
+  const t = String(prompt).toLowerCase();
+  if (/калькулятор/.test(t)) return "calculator";
+  if (/список задач|задачи|todo|туду|дела/.test(t)) return "todo";
+  if (/игра|игровой|кликер|угадай/.test(t)) return "game";
+  if (/студи|tabigat|mystery|портфолио/.test(t)) return "studio";
+  if (/приложение|прилож|дашборд|панель|трекер|учёт|учет/.test(t)) return "app";
+  return "landing";
+}
+function buildSiteHtml(prompt) {
+  const kind = siteTemplate(prompt);
+  const cleanPrompt = String(prompt).replace(/^(сайт|приложение|лендинг)\s*[:\-]?\s*/i, "").trim() || "Мой проект";
+  const title = escapeHtml(cleanPrompt.slice(0, 70));
+  const t = cleanPrompt.toLowerCase();
+  const theme = /зел|лес|природ|эколог/.test(t) ? ["#041f18", "#10b981", "#a3e635"]
+    : /закат|тёпл|тепл|оранж|огон/.test(t) ? ["#240f05", "#f97316", "#facc15"]
+    : /роз|фиолет|неон|музык/.test(t) ? ["#1b0733", "#a855f7", "#ec4899"]
+    : ["#050b1c", "#2563eb", "#22d3ee"];
+  const baseCss = `
+    *{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,Segoe UI,sans-serif;background:${theme[0]};color:#f4f7ff}
+    header{position:sticky;top:0;backdrop-filter:blur(14px);background:rgba(5,11,28,.72);padding:16px 22px;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #ffffff22}
+    .logo{font-weight:900;letter-spacing:.02em}.logo span{color:${theme[2]}}
+    main{max-width:1080px;margin:auto;padding:28px 20px 56px}.hero{padding:64px 0 36px;text-align:center}
+    h1{font-size:clamp(38px,7vw,76px);line-height:.98;margin:12px 0}h2{font-size:clamp(26px,4vw,40px)}
+    .lead{font-size:clamp(17px,2.4vw,22px);color:#c7d5f5;max-width:760px;margin:18px auto}
+    .btn{display:inline-block;border:0;border-radius:999px;padding:14px 22px;background:linear-gradient(135deg,${theme[1]},${theme[2]});color:white;font-weight:800;cursor:pointer;text-decoration:none}
+    .ghost{background:#ffffff14;border:1px solid #ffffff33;color:#fff}
+    .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;margin:28px 0}
+    .card{background:#ffffff10;border:1px solid #ffffff22;border-radius:22px;padding:22px;box-shadow:0 18px 50px #0005}
+    .card b{font-size:20px}.muted{color:#b9c8e8;line-height:1.55}
+    input,textarea,select{width:100%;padding:14px;border-radius:14px;border:1px solid #ffffff33;background:#ffffff12;color:#fff;font:inherit}
+    footer{padding:28px;text-align:center;color:#93a7cf}.badge{display:inline-block;padding:7px 12px;border-radius:999px;background:#ffffff14;color:${theme[2]};font-weight:800}
+    .calc{max-width:380px;margin:auto}.display{font-size:42px;text-align:right;padding:22px;background:#0008;border-radius:18px;min-height:88px;overflow-wrap:anywhere}
+    .keys{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.keys button{padding:18px;font-size:22px;border-radius:16px;border:1px solid #ffffff22;background:#ffffff14;color:#fff;cursor:pointer}
+    .todo-row{display:flex;gap:10px}.todo-row input{flex:1}li{margin:12px 0;font-size:18px}li.done{text-decoration:line-through;opacity:.55}
+    .target{width:150px;height:150px;border-radius:50%;border:0;background:radial-gradient(circle at 35% 30%,#fff,${theme[2]} 35%,${theme[1]});cursor:pointer;box-shadow:0 20px 60px #0008;transition:transform .12s}.target:active{transform:scale(.94)}
+    .bar{height:14px;border-radius:999px;background:#ffffff18;overflow:hidden}.bar i{display:block;height:100%;background:linear-gradient(90deg,${theme[1]},${theme[2]})}
+    @media(max-width:640px){.hero{padding-top:36px}header{padding:14px 16px}}
+  `;
+  const shell = (body, script = "") => `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>${title}</title><style>${baseCss}</style></head><body>
+<header><div class="logo">Tabi<span>•</span>Studio</div><a class="btn ghost" href="#main">Открыть</a></header>
+<main id="main">${body}</main><footer>Собрано собственным конструктором Tabi · Tabigat Studio</footer>
+<script>${script}<\/script></body></html>`;
+  if (kind === "calculator") {
+    return shell(`<section class="hero"><span class="badge">Веб-приложение</span><h1>${title}</h1><p class="lead">Калькулятор работает прямо в браузере, без сервера.</p></section>
+    <section class="card calc"><div id="display" class="display">0</div><div class="keys" id="keys"></div></section>`,
+    `let a='',op='',fresh=true;const d=document.getElementById('display');const keys=['7','8','9','÷','4','5','6','×','1','2','3','−','0','.','=','+','C'];
+    const calc=()=>{const x=parseFloat(a),y=parseFloat(d.textContent);if(!op||isNaN(x)||isNaN(y))return y;return op==='+'?x+y:op==='−'?x-y:op==='×'?x*y:y===0?'Ошибка':x/y};
+    for(const k of keys){const b=document.createElement('button');b.textContent=k;b.onclick=()=>{if(k==='C'){a='';op='';d.textContent='0';fresh=true}else if('+-×÷−'.includes(k)){a=d.textContent;op=k;fresh=true}else if(k==='='){d.textContent=String(Math.round(calc()*1000000)/1000000);a='';op='';fresh=true}else{d.textContent=fresh||d.textContent==='0'?k:d.textContent+k;fresh=false}};document.getElementById('keys').appendChild(b)}`);
+  }
+  if (kind === "todo") {
+    return shell(`<section class="hero"><span class="badge">Веб-приложение</span><h1>${title}</h1><p class="lead">Добавляй дела, отмечай готовые и удаляй лишние.</p></section>
+    <section class="card"><div class="todo-row"><input id="task" placeholder="Новая задача"><button class="btn" id="add">Добавить</button></div><ul id="list"></ul><p class="muted" id="count"></p></section>`,
+    `const list=document.getElementById('list'),input=document.getElementById('task'),count=document.getElementById('count');
+    function update(){count.textContent='Всего задач: '+list.children.length+' · готово: '+list.querySelectorAll('.done').length}
+    function add(text){if(!text.trim())return;const li=document.createElement('li');const span=document.createElement('span');span.textContent=text;const done=document.createElement('button');done.textContent='Готово';done.className='btn ghost';done.onclick=()=>{li.classList.toggle('done');update()};const del=document.createElement('button');del.textContent='Удалить';del.className='btn ghost';del.onclick=()=>{li.remove();update()};li.append(span,' ',done,' ',del);list.appendChild(li);update()}
+    document.getElementById('add').onclick=()=>{add(input.value);input.value='';input.focus()};input.onkeydown=e=>{if(e.key==='Enter')document.getElementById('add').click()};
+    ['Открыть Tabi','Сделать первый шаг','Проверить результат'].forEach(add);`);
+  }
+  if (kind === "game") {
+    return shell(`<section class="hero"><span class="badge">Мини-игра</span><h1>${title}</h1><p class="lead">Нажимай на планету как можно быстрее. У тебя 20 секунд.</p>
+    <p><b>Счёт: <span id="score">0</span></b> · Время: <span id="time">20</span></p><button class="target" id="target" aria-label="Цель"></button><p><button class="btn" id="start">Старт</button></p></section>`,
+    `let score=0,time=20,timer=null;const s=document.getElementById('score'),tm=document.getElementById('time'),target=document.getElementById('target');
+    target.onclick=()=>{if(timer){score++;s.textContent=score;target.style.transform='translate('+(Math.random()*160-80)+'px,'+(Math.random()*60-30)+'px)'}};
+    document.getElementById('start').onclick=()=>{score=0;time=20;s.textContent=0;tm.textContent=20;clearInterval(timer);timer=setInterval(()=>{time--;tm.textContent=time;if(time<=0){clearInterval(timer);timer=null;alert('Игра окончена. Счёт: '+score)}},1000)};`);
+  }
+  if (kind === "studio") {
+    return shell(`<section class="hero"><span class="badge">Tabigat Studio</span><h1>${title}</h1><p class="lead">Игры, собственный ИИ и цифровые проекты одной независимой студии.</p>
+    <p><a class="btn" href="#projects">Смотреть проекты</a> <a class="btn ghost" href="#contact">Контакт</a></p></section>
+    <section id="projects" class="grid">
+      <article class="card"><b>Mystery World</b><p class="muted">Географическая игра: страны, флаги, карты, маршруты и языки мира.</p></article>
+      <article class="card"><b>Tabi</b><p class="muted">Собственный ИИ студии: чат, память, голос, картинки, музыка, видео и сайты.</p></article>
+      <article class="card"><b>PULSO</b><p class="muted">Закрытая социальная сеть с ролями, модерацией и безопасностью.</p></article>
+    </section>
+    <section class="card" id="contact"><h2>Связаться со студией</h2><p class="muted">Напиши идею или вопрос. Сначала надёжность, потом масштабирование.</p>
+    <form id="form"><input required placeholder="Твоё имя"><p></p><textarea required rows="4" placeholder="Сообщение"></textarea><p></p><button class="btn">Подготовить сообщение</button></form><p id="ok" class="muted"></p></section>`,
+    `document.getElementById('form').onsubmit=e=>{e.preventDefault();document.getElementById('ok').textContent='Сообщение готово. Подключи почту или форму сервиса, чтобы отправлять его по-настоящему.'};`);
+  }
+  if (kind === "app") {
+    return shell(`<section class="hero"><span class="badge">Веб-приложение</span><h1>${title}</h1><p class="lead">Панель с задачами, прогрессом и заметками в одном файле.</p></section>
+    <section class="grid"><article class="card"><b>Сегодня</b><p class="muted">Главный шаг и фокус дня.</p><div class="bar"><i id="progress" style="width:35%"></i></div><p><button class="btn" id="plus">+ Прогресс</button></p></article>
+    <article class="card"><b>Заметка</b><p></p><textarea id="note" rows="5" placeholder="Запиши мысль..."></textarea><p class="muted" id="saved"></p></article>
+    <article class="card"><b>Быстрые действия</b><p class="muted">Кнопки можно заменить под твою задачу.</p><p><button class="btn ghost">Новая запись</button> <button class="btn ghost">Отчёт</button></p></article></section>`,
+    `let p=35;document.getElementById('plus').onclick=()=>{p=Math.min(100,p+15);document.getElementById('progress').style.width=p+'%'};
+    document.getElementById('note').oninput=e=>{document.getElementById('saved').textContent='Символов: '+e.target.value.length};`);
+  }
+  return shell(`<section class="hero"><span class="badge">Лендинг Tabi</span><h1>${title}</h1>
+  <p class="lead">Понятная польза, сильный первый экран и один следующий шаг для посетителя. Сайт собран Tabi по твоему описанию.</p>
+  <p><a class="btn" href="#features">Смотреть возможности</a> <a class="btn ghost" href="#form">Оставить заявку</a></p></section>
+  <section id="features" class="grid">
+    <article class="card"><b>Быстро</b><p class="muted">Один файл, открывается на телефоне и компьютере без установки.</p></article>
+    <article class="card"><b>Понятно</b><p class="muted">Заголовок, польза, доказательства и кнопка действия без лишнего шума.</p></article>
+    <article class="card"><b>Своё</b><p class="muted">Код можно скачать, изменить и опубликовать на GitHub Pages или Cloudflare.</p></article>
+  </section>
+  <section class="card"><h2>Как это работает</h2><p class="muted">1. Посетитель понимает пользу за несколько секунд. 2. Видит возможности и доказательства. 3. Нажимает одну главную кнопку.</p></section>
+  <section class="card" id="form"><h2>Заявка</h2><form id="lead"><input required placeholder="Имя"><p></p><input required type="email" placeholder="Почта"><p></p><button class="btn">Отправить</button></form><p id="ok" class="muted"></p></section>`,
+  `document.getElementById('lead').onsubmit=e=>{e.preventDefault();document.getElementById('ok').textContent='Заявка подготовлена. Для настоящей отправки подключи форму или сервер.'};`);
+}
+function addAppMessage(html, prompt) {
+  const div = document.createElement("div");
+  div.className = "msg assistant";
+  const title = document.createElement("p");
+  title.textContent = "Готово: сайт/приложение собрано собственным конструктором Tabi. Предпросмотр ниже, файл можно скачать или открыть отдельно.";
+  const frame = document.createElement("iframe");
+  frame.className = "app-preview";
+  frame.title = "Предпросмотр сайта Tabi";
+  frame.setAttribute("sandbox", "allow-scripts");
+  frame.srcdoc = html;
+  const blob = new Blob([html], { type: "text/html;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const actions = document.createElement("div");
+  actions.className = "app-actions";
+  const download = document.createElement("a");
+  download.className = "btn primary";
+  download.href = url;
+  download.download = "tabi-site.html";
+  download.textContent = "Скачать файл";
+  const open = document.createElement("a");
+  open.className = "btn ghost-btn";
+  open.href = url;
+  open.target = "_blank";
+  open.rel = "noopener";
+  open.textContent = "Открыть предпросмотр";
+  actions.append(download, open);
+  div.append(title, frame, actions);
+  $("messages").appendChild(div);
+  div.scrollIntoView({ behavior: "smooth", block: "end" });
+  if (autoVoice && pluginEnabled("voice")) speakText("Готово. Сайт собран, предпросмотр показан в чате, файл можно скачать.");
+}
+async function makeSite(prompt) {
+  if (!requirePlugin("sites")) return;
+  const clean = String(prompt || "").trim() || "лендинг моего проекта";
+  addMessage("user", "Сайт/приложение: " + clean);
+  addMessage("assistant", "Собираю готовый HTML/CSS/JS сам, без внешних моделей…", { noActions: true });
+  const html = buildSiteHtml(clean);
+  addAppMessage(html, clean);
+}
+
 
 async function api(path, options = {}) {
   const res = await fetch(path, {
@@ -412,7 +632,7 @@ function addMessage(role, text, options = {}) {
   }
   $("messages").appendChild(div);
   div.scrollIntoView({ behavior: "smooth", block: "end" });
-  if (role === "assistant" && options.autoSpeak && autoVoice) speakText(text, speakButton);
+  if (role === "assistant" && options.autoSpeak && autoVoice && pluginEnabled("voice")) speakText(text, speakButton);
   return div;
 }
 function showSuggestions() {
@@ -420,12 +640,12 @@ function showSuggestions() {
   if (!box) return;
   box.innerHTML = "";
   const examples = [
-    "Объясни просто, почему небо голубое",
-    "Что лучше: GitHub Pages или Cloudflare Worker?",
-    "Проверь меня по фотосинтезу",
-    "Разбери задачу: план развития Tabi",
-    "Сценарий видео про Mystery World",
-    "Как защитить приложение от XSS?",
+    "Разбери сложную задачу по шагам и проверь ответ",
+    "Проанализируй длинный текст и задай вопросы по нему",
+    "Проведи экзамен по фотосинтезу из трёх вопросов",
+    "Сделай ревью архитектуры приложения как старший разработчик",
+    "Посчитай юнит-экономику Tabi и предложи цену",
+    "Проверь свой предыдущий ответ и найди слабые места",
   ];
   for (const example of examples) {
     const btn = document.createElement("button");
@@ -453,7 +673,7 @@ async function streamChat(payload, replaceDiv = null) {
   const res = await fetch("/api/chat", {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ ...payload, stream: true }),
+    body: JSON.stringify({ ...payload, plugins: tabiPlugins, stream: true }),
   });
   if (!res.ok || !res.body) {
     const data = await res.json().catch(() => ({}));
@@ -566,7 +786,7 @@ async function showChat(user) {
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
   await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
   if (!$("messages").children.length) {
-    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.2 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
+    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.3 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();
   }
 }
@@ -620,7 +840,7 @@ function addMediaMessage(kind, src, caption, ext) {
   download.textContent = kind === "video" ? "Скачать видео" : kind === "audio" ? "Скачать музыку" : "Скачать картинку";
   div.append(media, text, download);
   let speakButton = null;
-  if (voiceSupported && caption) {
+  if (voiceSupported && caption && pluginEnabled("voice")) {
     const actions = document.createElement("div");
     actions.className = "msg-actions";
     speakButton = makeSpeakButton(caption);
@@ -629,60 +849,213 @@ function addMediaMessage(kind, src, caption, ext) {
   }
   $("messages").appendChild(div);
   div.scrollIntoView({ behavior: "smooth", block: "end" });
-  if (autoVoice && caption) speakText(caption, speakButton);
+  if (autoVoice && caption && pluginEnabled("voice")) speakText(caption, speakButton);
 }
 // Собственная процедурная картинка Tabi: рисует сам браузер по описанию,
 // без внешних моделей. Палитра и композиция зависят от слов описания.
-async function requestImage(prompt) {
-  const rand = seededRandom(hashSeed(prompt));
+async function requestImage(prompt, options = {}) {
+  // Собственный генератор сцен Tabi 1.3: композиция, слои, стили и детали
+  // рисуются кодом в браузере по описанию. Это не нейросетевая картинка.
+  const rand = seededRandom(hashSeed(prompt + (options.style || "") + (options.format || "")));
   const t = String(prompt).toLowerCase();
-  const palettes = [
-    ["#071126", "#2563eb", "#22d3ee", "#f2f6ff"],
-    ["#160b2e", "#7c3aed", "#ec4899", "#fff7ed"],
-    ["#052e22", "#059669", "#a3e635", "#ecfdf5"],
-    ["#2b1207", "#ea580c", "#facc15", "#fffbeb"],
-  ];
-  let palette = palettes[Math.floor(rand() * palettes.length)];
-  if (/космос|звезд|планет|ноч|лун/.test(t)) palette = palettes[0];
-  if (/лес|природ|эколог|зелен/.test(t)) palette = palettes[2];
-  if (/закат|огон|тепл|солнц/.test(t)) palette = palettes[3];
+  const style = options.style || $("image-style")?.value || "cinematic";
+  const format = options.format || $("image-format")?.value || "square";
+  const sizes = { square: [1024, 1024], landscape: [1280, 720], portrait: [864, 1152] };
+  const [W, H] = sizes[format] || sizes.square;
+  const palettes = {
+    space: ["#03071c", "#123a8f", "#22d3ee", "#f2f6ff", "#facc15"],
+    forest: ["#041f18", "#065f46", "#34d399", "#ecfdf5", "#a3e635"],
+    sunset: ["#2b0f2e", "#9a3412", "#fb923c", "#fff7ed", "#facc15"],
+    ocean: ["#02182e", "#075985", "#38bdf8", "#f0f9ff", "#2dd4bf"],
+    city: ["#070b1d", "#1e3a8a", "#38bdf8", "#f8fafc", "#f472b6"],
+    desert: ["#2b1608", "#92400e", "#f59e0b", "#fffbeb", "#fde68a"],
+    snow: ["#0b1d33", "#2563eb", "#bae6fd", "#ffffff", "#93c5fd"],
+    neon: ["#120024", "#6d28d9", "#ec4899", "#fdf4ff", "#22d3ee"],
+  };
+  let scene = "space";
+  if (/лес|природ|дерев|гор|луг|поле/.test(t)) scene = "forest";
+  if (/закат|рассвет|солнц|тепло|огон/.test(t)) scene = "sunset";
+  if (/море|океан|пляж|вода|остров|корабл/.test(t)) scene = "ocean";
+  if (/город|улиц|дом|здан|ночной город|мегаполис/.test(t)) scene = "city";
+  if (/пустын|песок|дюна/.test(t)) scene = "desert";
+  if (/снег|зима|лёд|лед|арктик/.test(t)) scene = "snow";
+  if (style === "neon") scene = "neon";
+  const palette = palettes[scene];
   const canvas = document.createElement("canvas");
-  canvas.width = 1024; canvas.height = 1024;
+  canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d");
-  const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
-  grad.addColorStop(0, palette[0]); grad.addColorStop(1, palette[1]);
-  ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
-  for (let i = 0; i < 160; i++) {
-    ctx.fillStyle = `rgba(255,255,255,${0.25 + rand() * 0.7})`;
-    ctx.beginPath(); ctx.arc(rand() * 1024, rand() * 700, rand() * 2.4 + 0.4, 0, Math.PI * 2); ctx.fill();
+  const horizon = H * (format === "portrait" ? 0.68 : 0.72);
+  const sky = ctx.createLinearGradient(0, 0, 0, H);
+  sky.addColorStop(0, palette[0]); sky.addColorStop(0.55, palette[1]); sky.addColorStop(1, palette[2]);
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+
+  // Небо: звёзды, облака, солнце или луна.
+  const starCount = scene === "space" || scene === "city" || style === "neon" ? 260 : 90;
+  for (let i = 0; i < starCount; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.18 + rand() * 0.75})`;
+    ctx.beginPath(); ctx.arc(rand() * W, rand() * horizon * 0.92, rand() * 2.3 + 0.4, 0, Math.PI * 2); ctx.fill();
   }
-  const px = 300 + rand() * 420, py = 280 + rand() * 220, pr = 150 + rand() * 130;
-  const planet = ctx.createRadialGradient(px - pr / 3, py - pr / 3, pr / 8, px, py, pr);
-  planet.addColorStop(0, palette[3]); planet.addColorStop(0.45, palette[2]); planet.addColorStop(1, palette[1]);
-  ctx.fillStyle = planet;
-  ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = palette[2]; ctx.lineWidth = 10; ctx.globalAlpha = 0.75;
-  ctx.beginPath(); ctx.ellipse(px, py + pr * 0.18, pr * 1.65, pr * 0.42, -0.32, 0, Math.PI * 2); ctx.stroke();
-  ctx.globalAlpha = 1;
-  ctx.fillStyle = "rgba(3,9,24,0.82)";
-  ctx.beginPath();
-  ctx.moveTo(0, 1024);
-  for (let x = 0; x <= 1024; x += 64) ctx.lineTo(x, 800 + Math.sin(x / 140 + rand() * 2) * 70 + rand() * 30);
-  ctx.lineTo(1024, 1024); ctx.closePath(); ctx.fill();
+  const orbX = W * (0.22 + rand() * 0.56), orbY = H * (0.18 + rand() * 0.18), orbR = Math.min(W, H) * (0.09 + rand() * 0.07);
+  const orb = ctx.createRadialGradient(orbX - orbR / 3, orbY - orbR / 3, orbR / 8, orbX, orbY, orbR * 1.8);
+  orb.addColorStop(0, palette[3]); orb.addColorStop(0.35, palette[4]); orb.addColorStop(1, "rgba(255,255,255,0)");
+  ctx.fillStyle = orb; ctx.beginPath(); ctx.arc(orbX, orbY, orbR * 1.8, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = palette[3]; ctx.beginPath(); ctx.arc(orbX, orbY, orbR, 0, Math.PI * 2); ctx.fill();
+  if (scene === "space" || /планет/.test(t)) {
+    ctx.strokeStyle = palette[2]; ctx.lineWidth = Math.max(5, W * 0.008); ctx.globalAlpha = 0.8;
+    ctx.beginPath(); ctx.ellipse(orbX, orbY + orbR * 0.18, orbR * 1.75, orbR * 0.42, -0.28, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = 1;
+    for (let i = 0; i < 18; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.08 + rand() * 0.18})`;
+      ctx.beginPath(); ctx.arc(orbX + (rand() - 0.5) * orbR * 1.5, orbY + (rand() - 0.5) * orbR * 1.3, rand() * orbR * 0.16 + 2, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  for (let i = 0; i < 9; i++) {
+    const cx = rand() * W, cy = rand() * horizon * 0.55 + 30, cw = 90 + rand() * 220;
+    ctx.fillStyle = `rgba(255,255,255,${style === "watercolor" ? 0.16 : 0.1 + rand() * 0.12})`;
+    for (let j = 0; j < 5; j++) {
+      ctx.beginPath(); ctx.ellipse(cx + (j - 2) * cw * 0.18, cy + rand() * 18, cw * (0.22 + rand() * 0.16), cw * 0.11, 0, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+
+  // Дальний план: горы или силуэт города.
+  const ridge = (base, amp, color, alpha) => {
+    ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.beginPath(); ctx.moveTo(0, H);
+    for (let x = 0; x <= W; x += W / 18) ctx.lineTo(x, base - Math.abs(Math.sin(x / 170 + rand() * 3)) * amp - rand() * amp * 0.35);
+    ctx.lineTo(W, H); ctx.closePath(); ctx.fill(); ctx.restore();
+  };
+  if (scene === "city") {
+    for (let layer = 0; layer < 3; layer++) {
+      const base = horizon + layer * H * 0.055;
+      ctx.fillStyle = layer === 2 ? "rgba(2,6,20,0.96)" : `rgba(8,18,48,${0.55 + layer * 0.18})`;
+      let x = -20;
+      while (x < W + 40) {
+        const bw = 54 + rand() * 110, bh = H * (0.16 + rand() * 0.34) * (0.75 + layer * 0.18);
+        ctx.fillRect(x, base - bh, bw, bh + H - base);
+        if (layer === 2) {
+          for (let wy = base - bh + 16; wy < base - 12; wy += 24) {
+            for (let wx = x + 10; wx < x + bw - 10; wx += 20) {
+              if (rand() < 0.48) { ctx.fillStyle = rand() < 0.25 ? palette[4] : "#fde68a"; ctx.globalAlpha = 0.55 + rand() * 0.45; ctx.fillRect(wx, wy, 7, 10); ctx.globalAlpha = 1; }
+            }
+          }
+          ctx.fillStyle = "rgba(2,6,20,0.96)";
+        }
+        x += bw + 6 + rand() * 18;
+      }
+    }
+  } else {
+    ridge(horizon, H * 0.24, palette[1], 0.5);
+    ridge(horizon + H * 0.07, H * 0.18, "rgba(3,10,28,0.72)", 0.82);
+  }
+
+  // Средний и передний планы по сцене.
+  if (scene === "ocean") {
+    const water = ctx.createLinearGradient(0, horizon, 0, H);
+    water.addColorStop(0, palette[2]); water.addColorStop(1, palette[0]);
+    ctx.fillStyle = water; ctx.fillRect(0, horizon, W, H - horizon);
+    for (let i = 0; i < 110; i++) {
+      ctx.strokeStyle = `rgba(255,255,255,${0.12 + rand() * 0.35})`; ctx.lineWidth = 1 + rand() * 2;
+      const y = horizon + rand() * (H - horizon), x = rand() * W, len = 24 + rand() * 110;
+      ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + len / 2, y - 5 - rand() * 8, x + len, y); ctx.stroke();
+    }
+    // Лодка с парусом.
+    const bx = W * (0.34 + rand() * 0.3), by = horizon + (H - horizon) * 0.42, bs = Math.min(W, H) / 9;
+    ctx.fillStyle = "#0f172a"; ctx.beginPath(); ctx.moveTo(bx - bs, by); ctx.lineTo(bx + bs, by); ctx.lineTo(bx + bs * 0.62, by + bs * 0.34); ctx.lineTo(bx - bs * 0.62, by + bs * 0.34); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "#f8fafc"; ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx, by - bs * 1.55); ctx.stroke();
+    ctx.fillStyle = palette[3]; ctx.beginPath(); ctx.moveTo(bx + 5, by - bs * 1.5); ctx.lineTo(bx + bs * 0.82, by - bs * 0.12); ctx.lineTo(bx + 5, by - bs * 0.12); ctx.closePath(); ctx.fill();
+  } else if (scene === "forest" || scene === "snow") {
+    ctx.fillStyle = scene === "snow" ? "rgba(226,242,255,0.92)" : "rgba(2,24,18,0.94)";
+    ctx.fillRect(0, horizon, W, H - horizon);
+    for (let i = 0; i < 42; i++) {
+      const x = rand() * W, y = horizon + rand() * (H - horizon) * 0.72, s = 34 + rand() * 92;
+      ctx.fillStyle = scene === "snow" ? "#164e63" : "#052e22";
+      ctx.fillRect(x - 4, y, 8, s * 0.35);
+      for (let j = 0; j < 3; j++) {
+        ctx.beginPath(); ctx.moveTo(x, y - s - j * s * 0.28); ctx.lineTo(x - s * (0.42 - j * 0.08), y - j * s * 0.28); ctx.lineTo(x + s * (0.42 - j * 0.08), y - j * s * 0.28); ctx.closePath(); ctx.fill();
+      }
+      if (scene === "snow") { ctx.fillStyle = "rgba(255,255,255,.85)"; ctx.beginPath(); ctx.arc(x, y - s * 1.55, s * 0.12, 0, Math.PI * 2); ctx.fill(); }
+    }
+  } else if (scene === "desert") {
+    for (let layer = 0; layer < 4; layer++) {
+      ctx.fillStyle = `rgba(${146 + layer * 24},${64 + layer * 18},14,${0.55 + layer * 0.13})`;
+      ctx.beginPath(); ctx.moveTo(0, H);
+      for (let x = 0; x <= W; x += 32) ctx.lineTo(x, horizon + layer * H * 0.055 + Math.sin(x / 190 + layer) * H * 0.045);
+      ctx.lineTo(W, H); ctx.closePath(); ctx.fill();
+    }
+  } else {
+    ridge(H * 0.94, H * 0.2, "rgba(2,8,24,0.96)", 1);
+    // Дорога света к горизонту для композиции.
+    ctx.fillStyle = "rgba(255,255,255,0.1)";
+    ctx.beginPath(); ctx.moveTo(W * 0.46, horizon); ctx.lineTo(W * 0.54, horizon); ctx.lineTo(W * 0.78, H); ctx.lineTo(W * 0.22, H); ctx.closePath(); ctx.fill();
+  }
+
+  // Герой сцены по словам: ракета, кот-силуэт или дом.
+  if (/ракет|космонавт|полёт|полет/.test(t)) {
+    const x = W * 0.68, y = H * 0.42, s = Math.min(W, H) / 7;
+    ctx.save(); ctx.translate(x, y); ctx.rotate(0.5);
+    ctx.fillStyle = "#f8fafc"; ctx.beginPath(); ctx.ellipse(0, 0, s * 0.34, s, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = palette[2]; ctx.beginPath(); ctx.arc(0, -s * 0.28, s * 0.18, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = palette[4]; ctx.beginPath(); ctx.moveTo(-s * 0.3, s * 0.55); ctx.lineTo(-s * 0.75, s * 1.05); ctx.lineTo(-s * 0.12, s * 0.92); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(s * 0.3, s * 0.55); ctx.lineTo(s * 0.75, s * 1.05); ctx.lineTo(s * 0.12, s * 0.92); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fb923c"; ctx.beginPath(); ctx.moveTo(-s * 0.2, s * 0.95); ctx.lineTo(0, s * 1.65); ctx.lineTo(s * 0.2, s * 0.95); ctx.closePath(); ctx.fill();
+    ctx.restore();
+  } else if (/кот|кошка|милка/.test(t)) {
+    const x = W * 0.5, y = H * 0.78, s = Math.min(W, H) / 8;
+    ctx.fillStyle = "rgba(2,6,18,0.96)";
+    ctx.beginPath(); ctx.ellipse(x, y, s * 1.05, s * 0.62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(x + s * 0.82, y - s * 0.48, s * 0.48, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + s * 0.48, y - s * 0.82); ctx.lineTo(x + s * 0.62, y - s * 1.28); ctx.lineTo(x + s * 0.86, y - s * 0.9); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(x + s * 0.92, y - s * 0.9); ctx.lineTo(x + s * 1.22, y - s * 1.24); ctx.lineTo(x + s * 1.28, y - s * 0.72); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(2,6,18,0.96)"; ctx.lineWidth = s * 0.18; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(x - s, y); ctx.quadraticCurveTo(x - s * 1.7, y - s * 0.7, x - s * 1.35, y - s * 1.25); ctx.stroke();
+  } else if (/дом|домик|замок/.test(t)) {
+    const x = W * 0.5, y = horizon + (H - horizon) * 0.28, s = Math.min(W, H) / 7;
+    ctx.fillStyle = "#0f172a"; ctx.fillRect(x - s, y, s * 2, s * 1.25);
+    ctx.fillStyle = palette[1]; ctx.beginPath(); ctx.moveTo(x - s * 1.18, y); ctx.lineTo(x, y - s * 0.9); ctx.lineTo(x + s * 1.18, y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#fde68a"; ctx.fillRect(x - s * 0.62, y + s * 0.32, s * 0.38, s * 0.38); ctx.fillRect(x + s * 0.28, y + s * 0.32, s * 0.38, s * 0.38);
+    ctx.fillStyle = "#020617"; ctx.fillRect(x - s * 0.18, y + s * 0.55, s * 0.36, s * 0.7);
+  }
+
+  // Стиль: постер, неон, акварель, пиксель, минимализм, кино.
+  if (style === "poster") {
+    ctx.strokeStyle = palette[3]; ctx.lineWidth = 18; ctx.strokeRect(24, 24, W - 48, H - 48);
+    ctx.fillStyle = "rgba(0,0,0,0.32)"; ctx.fillRect(0, H - 170, W, 170);
+  }
+  if (style === "neon") {
+    ctx.save(); ctx.shadowColor = palette[2]; ctx.shadowBlur = 34; ctx.strokeStyle = palette[2]; ctx.lineWidth = 5;
+    ctx.strokeRect(38, 38, W - 76, H - 76); ctx.restore();
+  }
+  if (style === "watercolor") {
+    for (let i = 0; i < 90; i++) {
+      ctx.fillStyle = `rgba(255,255,255,${0.025 + rand() * 0.06})`;
+      ctx.beginPath(); ctx.ellipse(rand() * W, rand() * H, 30 + rand() * 130, 12 + rand() * 46, rand() * 3, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (style === "minimal") {
+    ctx.fillStyle = "rgba(255,255,255,0.08)"; ctx.fillRect(0, H * 0.82, W, H * 0.18);
+  }
+  // Виньетка и подпись.
+  const vignette = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+  vignette.addColorStop(0, "rgba(0,0,0,0)"); vignette.addColorStop(1, "rgba(0,0,0,0.42)");
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
   ctx.fillStyle = palette[3];
-  ctx.font = "700 44px system-ui, sans-serif";
-  ctx.fillText("Tabi", 48, 960);
-  ctx.font = "28px system-ui, sans-serif";
-  ctx.globalAlpha = 0.85;
-  ctx.fillText(String(prompt).slice(0, 42), 48, 1000);
+  ctx.font = `800 ${Math.round(Math.min(W, H) * 0.045)}px system-ui, sans-serif`;
+  ctx.fillText("Tabi", 44, H - 58);
+  ctx.font = `${Math.round(Math.min(W, H) * 0.027)}px system-ui, sans-serif`;
+  ctx.globalAlpha = 0.88;
+  ctx.fillText(String(prompt).replace(/\s+/g, " ").slice(0, 54), 44, H - 22);
   ctx.globalAlpha = 1;
+  if (style === "pixel") {
+    const small = document.createElement("canvas"); small.width = 160; small.height = Math.round(160 * H / W);
+    const sctx = small.getContext("2d"); sctx.drawImage(canvas, 0, 0, small.width, small.height);
+    ctx.imageSmoothingEnabled = false; ctx.clearRect(0, 0, W, H); ctx.drawImage(small, 0, 0, W, H);
+  }
   return canvas.toDataURL("image/png");
 }
 async function makeImage(prompt) {
   addMessage("user", "Картинка: " + prompt);
-  addMessage("assistant", "Рисую картинку сам, процедурно в браузере, без внешних моделей…", { noActions: true });
+  addMessage("assistant", "Рисую собственную сцену Tabi в браузере: композиция, слои, стиль и детали по описанию. Честно: это процедурный генератор, не нейросеть…", { noActions: true });
   const src = await requestImage(prompt);
-  addMediaMessage("img", src, "Готово. Картинка не сохраняется в истории чата, скачай её, если нужна.");
+  addMediaMessage("img", src, "Готово: собственная сцена Tabi со стилем и форматом из настроек. Картинка не сохраняется в истории чата, скачай её, если нужна.");
 }
 // ===== Студия Tabi: генератор музыки и генератор видео в браузере =====
 // Композицию и монтаж честно делает сам браузер, без внешних моделей:
@@ -726,7 +1099,7 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
   const delayGain = ctx.createGain(); delayGain.gain.value = 0.16;
   master.connect(delay); delay.connect(feedback); feedback.connect(delay);
   delay.connect(delayGain); delayGain.connect(comp);
-  const tone = (midi, start, dur, type, gain, bright = cfg.bright) => {
+  const tone = (midi, start, dur, type, gain, bright = cfg.bright, pan = 0) => {
     if (start >= duration) return;
     const osc = ctx.createOscillator(); osc.type = type; osc.frequency.value = midiFreq(midi);
     const filter = ctx.createBiquadFilter(); filter.type = "lowpass"; filter.frequency.value = bright;
@@ -734,7 +1107,9 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
     env.gain.setValueAtTime(0, start);
     env.gain.linearRampToValueAtTime(gain, start + Math.min(0.03, dur / 3));
     env.gain.exponentialRampToValueAtTime(0.0001, start + dur);
-    osc.connect(filter); filter.connect(env); env.connect(master);
+    osc.connect(filter); filter.connect(env);
+    if (ctx.createStereoPanner) { const panner = ctx.createStereoPanner(); panner.pan.value = Math.max(-0.8, Math.min(0.8, pan)); env.connect(panner); panner.connect(master); }
+    else env.connect(master);
     osc.start(start); osc.stop(start + dur + 0.05);
   };
   const noiseBuffer = ctx.createBuffer(1, sampleRate, sampleRate);
@@ -763,16 +1138,18 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
   const bar = beat * 4;
   const bars = Math.ceil(duration / bar);
   let melodyStep = 4;
+  const motif = Array.from({ length: 8 }, () => Math.floor(rand() * cfg.scale.length * 2));
   for (let b = 0; b < bars; b += 1) {
     const chord = cfg.chords[b % cfg.chords.length];
     const barStart = b * bar;
-    const intro = b === 0 ? 0.55 : 1;
-    const outro = b >= bars - 1 ? 0.6 : 1;
-    const level = intro * outro;
+    const part = bars <= 2 ? "chorus" : b === 0 ? "intro" : b >= bars - 1 ? "outro" : (b % 4 === 2 || b % 4 === 3) ? "chorus" : "verse";
+    const level = part === "intro" ? 0.58 : part === "outro" ? 0.62 : part === "chorus" ? 1.12 : 0.88;
+    const density = part === "intro" ? 0.45 : part === "chorus" ? 1 : 0.78;
     // Аккорды-пэды и бас.
     for (const note of chord) {
-      tone(cfg.root + note, barStart, bar * 1.02, "sine", 0.055 * level, 1800);
-      tone(cfg.root + note + 12, barStart, bar * 1.02, "triangle", 0.022 * level, 2400);
+      tone(cfg.root + note, barStart, bar * 1.02, "sine", 0.055 * level, 1800, -0.35);
+      tone(cfg.root + note + 12, barStart, bar * 1.02, "triangle", 0.022 * level, 2400, 0.35);
+      if (part === "chorus") tone(cfg.root + note + 19, barStart, bar * 0.98, "sine", 0.016 * level, 3200, 0);
     }
     for (let i = 0; i < 4; i += 1) {
       tone(cfg.root + chord[0] - 12, barStart + i * beat, beat * 0.92, "sine", 0.16 * level, 900);
@@ -783,20 +1160,23 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
     // Мелодия: случайная прогулка по гамме от описания, с паузами.
     for (let i = 0; i < 8; i += 1) {
       const start = barStart + i * beat / 2;
-      if (rand() < 0.22) continue;
-      melodyStep += Math.floor(rand() * 5) - 2;
+      if (rand() > density || rand() < 0.14) continue;
+      if (part === "chorus") melodyStep = motif[i];
+      else if (part === "verse" && i % 2 === 0) melodyStep = motif[i];
+      else melodyStep += Math.floor(rand() * 5) - 2;
       melodyStep = Math.max(0, Math.min(cfg.scale.length * 2 - 1, melodyStep));
       const octave = Math.floor(melodyStep / cfg.scale.length);
       const note = cfg.root + 12 + cfg.scale[melodyStep % cfg.scale.length] + octave * 12;
       const long = rand() < 0.25;
-      tone(note, start, beat * (long ? 1.7 : 0.48), cfg.wave, 0.11 * level);
-      if (rand() < 0.3) tone(note + 12, start, beat * 0.4, "sine", 0.035 * level);
+      tone(note, start, beat * (long ? 1.7 : 0.48), cfg.wave, 0.11 * level, cfg.bright, -0.18);
+      tone(note + 12, start, beat * 0.34, "sine", 0.032 * level, cfg.bright, 0.22);
+      if (part === "chorus") tone(note + 7, start, beat * 0.42, "triangle", 0.026 * level, cfg.bright, 0.42);
     }
     // Арпеджио.
     for (let i = 0; i < 16; i += 1) {
-      if (rand() < 0.35) continue;
+      if (rand() > density || rand() < 0.22) continue;
       const note = cfg.root + 12 + chord[i % chord.length] + (i % 8 >= 4 ? 12 : 0);
-      tone(note, barStart + i * beat / 4, beat * 0.24, "triangle", 0.028 * level, cfg.bright);
+      tone(note, barStart + i * beat / 4, beat * 0.24, "triangle", 0.028 * level, cfg.bright, i % 2 ? 0.55 : -0.55);
     }
     // Ритм: бочка, малый барабан, хэты.
     for (let i = 0; i < 4; i += 1) {
@@ -805,6 +1185,10 @@ async function composeMusic({ prompt = "", mood = "happy", tempo = 104, duration
       noise(barStart + i * beat + beat / 2, 0.05, 0.045 * cfg.drums * level, 7500);
       noise(barStart + i * beat, 0.035, 0.025 * cfg.drums * level, 8500);
     }
+    if (part === "chorus" && b % 4 === 3) {
+      for (let i = 0; i < 8; i += 1) noise(barStart + bar - beat + i * beat / 8, 0.07, 0.05 * cfg.drums * level, 1900, "bandpass");
+    }
+    if (part === "outro") tone(cfg.root + chord[0] + 12, barStart, bar * 1.15, "sine", 0.07, 2200, 0);
   }
   return ctx.startRendering();
 }
@@ -845,6 +1229,10 @@ function studioSettings() {
     tempo: Number($("music-tempo")?.value) || 104,
     duration: Number($("music-duration")?.value) || 24,
     videoMusic: $("video-music")?.checked !== false,
+    imageStyle: $("image-style")?.value || "cinematic",
+    imageFormat: $("image-format")?.value || "square",
+    videoFormat: $("video-format")?.value || "landscape",
+    videoScenes: Number($("video-scenes")?.value) || 5,
   };
 }
 async function makeMusic(prompt) {
@@ -852,10 +1240,10 @@ async function makeMusic(prompt) {
   const { mood, tempo, duration } = studioSettings();
   const title = prompt || `Музыка Tabi: ${MUSIC_MOODS[mood].label}`;
   addMessage("user", "Музыка: " + title);
-  addMessage("assistant", "Сочиняю музыку: мелодия, аккорды, бас и ритм…");
+  addMessage("assistant", "Сочиняю музыку со структурой: вступление, куплет, припев и финал; мелодия, аккорды, бас, арпеджио и ритм…");
   const buffer = await composeMusic({ prompt: title, mood, tempo, duration });
   const src = URL.createObjectURL(audioBufferToWav(buffer));
-  addMediaMessage("audio", src, `Готово: ${MUSIC_MOODS[mood].label} музыка, ${tempo} ударов в минуту, ${duration} секунд. Нажми ▶, чтобы послушать, и скачай файл, в истории чата он не сохраняется.`);
+  addMediaMessage("audio", src, `Готово: ${MUSIC_MOODS[mood].label} музыка со структурой куплет/припев, ${tempo} ударов в минуту, ${duration} секунд. Собственная композиция Tabi в браузере, не нейросеть. Нажми ▶ и скачай файл.`);
 }
 function loadImage(src) {
   return new Promise((resolve, reject) => {
@@ -877,7 +1265,7 @@ function wrapCanvasText(ctx, text, maxWidth) {
   if (line) lines.push(line);
   return lines.slice(0, 3);
 }
-async function assembleVideo(frames, prompt, mood, withMusic) {
+async function assembleVideo(frames, prompt, mood, withMusic, videoFormat = "landscape") {
   // Настоящий монтаж в браузере: движение камеры, переходы, частицы,
   // подписи и сгенерированная музыка. Это не ИИ-видеомодель: движение
   // создаёт монтаж, а не нейросеть, и Tabi честно говорит об этом.
@@ -889,9 +1277,10 @@ async function assembleVideo(frames, prompt, mood, withMusic) {
   if (!mimeType) throw new Error("Этот браузер не умеет записывать видео в доступном формате.");
   const images = await Promise.all(frames.map(loadImage));
   const canvas = document.createElement("canvas");
-  canvas.width = 1280; canvas.height = 720;
+  const videoSizes = { landscape: [1280, 720], portrait: [720, 1280], square: [960, 960] };
+  [canvas.width, canvas.height] = videoSizes[videoFormat] || videoSizes.landscape;
   const ctx = canvas.getContext("2d");
-  const perSceneMs = 3600;
+  const perSceneMs = frames.length >= 7 ? 3000 : frames.length >= 5 ? 3400 : 3800;
   const fadeMs = 700;
   const totalMs = perSceneMs * images.length;
   const stream = canvas.captureStream(30);
@@ -920,9 +1309,13 @@ async function assembleVideo(frames, prompt, mood, withMusic) {
   const drawScene = (img, index, t, alpha) => {
     // Движение камеры: приближение, отъезд и панорама по очереди.
     const moves = [
-      { from: 1.06, to: 1.24, x: -34, y: -12 },
-      { from: 1.24, to: 1.07, x: 38, y: 10 },
-      { from: 1.1, to: 1.22, x: -46, y: 16 },
+      { from: 1.06, to: 1.26, x: -42, y: -14 },
+      { from: 1.28, to: 1.07, x: 44, y: 12 },
+      { from: 1.12, to: 1.24, x: -58, y: 18 },
+      { from: 1.18, to: 1.18, x: 72, y: -8 },
+      { from: 1.08, to: 1.3, x: 0, y: -34 },
+      { from: 1.24, to: 1.1, x: -30, y: 34 },
+      { from: 1.05, to: 1.2, x: 36, y: -20 },
     ];
     const move = moves[index % moves.length];
     const eased = t * t * (3 - 2 * t);
@@ -946,10 +1339,15 @@ async function assembleVideo(frames, prompt, mood, withMusic) {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       drawScene(images[index], index, t, 1);
       if (local > perSceneMs - fadeMs && index < images.length - 1) {
-        drawScene(images[index + 1], index + 1, 0, (local - (perSceneMs - fadeMs)) / fadeMs);
+        const mix = (local - (perSceneMs - fadeMs)) / fadeMs;
+        ctx.save();
+        if (index % 3 === 1) ctx.translate(canvas.width * (1 - mix) * 0.16, 0);
+        if (index % 3 === 2) { ctx.translate(canvas.width / 2, canvas.height / 2); ctx.scale(0.96 + mix * 0.04, 0.96 + mix * 0.04); ctx.translate(-canvas.width / 2, -canvas.height / 2); }
+        drawScene(images[index + 1], index + 1, 0, mix);
+        ctx.restore();
       }
       // Свет и частицы поверх кадра.
-      const glow = ctx.createRadialGradient(1080, 90, 40, 1080, 90, 620);
+      const glow = ctx.createRadialGradient(canvas.width * 0.84, 90, 40, canvas.width * 0.84, 90, Math.max(canvas.width, canvas.height) * 0.55);
       glow.addColorStop(0, "rgba(34,211,238,0.20)");
       glow.addColorStop(1, "rgba(34,211,238,0)");
       ctx.fillStyle = glow; ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -961,20 +1359,22 @@ async function assembleVideo(frames, prompt, mood, withMusic) {
       }
       ctx.globalAlpha = 1;
       // Затемнение снизу и подпись.
-      const shade = ctx.createLinearGradient(0, 470, 0, 720);
+      const shadeTop = canvas.height * 0.64;
+      const shade = ctx.createLinearGradient(0, shadeTop, 0, canvas.height);
       shade.addColorStop(0, "rgba(3,8,24,0)");
-      shade.addColorStop(1, "rgba(3,8,24,0.82)");
-      ctx.fillStyle = shade; ctx.fillRect(0, 470, canvas.width, 250);
+      shade.addColorStop(1, "rgba(3,8,24,0.86)");
+      ctx.fillStyle = shade; ctx.fillRect(0, shadeTop, canvas.width, canvas.height - shadeTop);
       ctx.fillStyle = "#22d3ee";
       ctx.font = "700 25px system-ui, sans-serif";
-      ctx.fillText(index === 0 ? "TABIGAT STUDIO" : `СЦЕНА ${index + 1} ИЗ ${images.length}`, 64, 572);
+      ctx.fillText(index === 0 ? "TABIGAT STUDIO" : `СЦЕНА ${index + 1} ИЗ ${images.length}`, 64, canvas.height - 148);
       ctx.fillStyle = "#ffffff";
       ctx.font = "700 44px system-ui, sans-serif";
-      const caption = index === 0 ? prompt : ["Продолжение истории", "Финал"][index - 1] || prompt;
-      wrapCanvasText(ctx, caption, 1050).forEach((line, i) => ctx.fillText(line, 64, 626 + i * 50));
+      const captions = [prompt, "История развивается", "Новый взгляд на сцену", "Детали становятся ближе", "Кульминация", "Спокойный переход к финалу", "Финал"];
+      const caption = captions[Math.min(index, captions.length - 1)] || prompt;
+      wrapCanvasText(ctx, caption, canvas.width - 128).forEach((line, i) => ctx.fillText(line, 64, canvas.height - 94 + i * 50));
       // Полоса прогресса и затухание в начале и конце.
-      ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(64, 682, 1152, 5);
-      ctx.fillStyle = "#22d3ee"; ctx.fillRect(64, 682, 1152 * Math.min(1, elapsed / totalMs), 5);
+      ctx.fillStyle = "rgba(255,255,255,0.22)"; ctx.fillRect(64, canvas.height - 38, canvas.width - 128, 5);
+      ctx.fillStyle = "#22d3ee"; ctx.fillRect(64, canvas.height - 38, (canvas.width - 128) * Math.min(1, elapsed / totalMs), 5);
       const fade = Math.min(1, elapsed / 450, Math.max(0, (totalMs - elapsed) / 650));
       if (fade < 1) { ctx.fillStyle = `rgba(3,8,24,${1 - fade})`; ctx.fillRect(0, 0, canvas.width, canvas.height); }
       if (elapsed >= totalMs) resolve();
@@ -990,20 +1390,27 @@ async function assembleVideo(frames, prompt, mood, withMusic) {
 }
 async function makeVideo(prompt) {
   checkStudioLimit("video", 5);
-  const { mood, videoMusic } = studioSettings();
+  const { mood, videoMusic, videoFormat, videoScenes, imageStyle } = studioSettings();
   addMessage("user", "Видео: " + prompt);
-  addMessage("assistant", "Генерирую три сцены, сочиняю музыку и монтирую видео: движение камеры, переходы и подписи. Займёт около минуты.");
-  const scenes = [
-    prompt + ", opening scene, cinematic wide shot, no text",
-    prompt + ", middle scene, closer view, same style and characters, no text",
-    prompt + ", final scene, beautiful ending shot, same style and characters, no text",
+  addMessage("assistant", `Генерирую ${videoScenes} сцен, сочиняю музыку и монтирую видео: движение камеры, переходы, подписи и формат ${videoFormat === "portrait" ? "9:16" : videoFormat === "square" ? "1:1" : "16:9"}. Честно: это собственный монтаж Tabi, не нейросетевое видео.`);
+  const sceneWords = [
+    "opening scene, wide establishing shot",
+    "story develops, new angle",
+    "closer view, more details",
+    "dramatic light, emotional moment",
+    "climax, strongest composition",
+    "calm transition, soft light",
+    "final scene, beautiful ending shot",
   ];
+  const scenes = sceneWords.slice(0, videoScenes).map((words) => `${prompt}, ${words}, same style and characters, no text`);
   const frames = [];
-  for (const scene of scenes) frames.push(await requestImage(scene));
-  const { src, ext } = await assembleVideo(frames, prompt, mood, videoMusic);
-  addMediaMessage("video", src, `Готово: видео со сценами, движением камеры, переходами, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Скачай его, в истории чата оно не сохраняется.`, ext);
+  for (const scene of scenes) frames.push(await requestImage(scene, { style: imageStyle, format: videoFormat }));
+  const { src, ext } = await assembleVideo(frames, prompt, mood, videoMusic, videoFormat);
+  addMediaMessage("video", src, `Готово: видео из ${videoScenes} сцен с движением камеры, переходами, подписями${videoMusic ? " и сгенерированной музыкой" : ""}. Собственный монтаж Tabi в браузере, не нейросеть. Скачай его, в истории чата оно не сохраняется.`, ext);
 }
 async function runMedia(kind, prompt) {
+  const pluginKey = kind === "image" ? "images" : kind;
+  if (!requirePlugin(pluginKey)) return;
   stopSpeech();
   primeSpeech();
   $("chat-error").textContent = "";
@@ -1033,16 +1440,29 @@ $("make-music").onclick = () => {
   runMedia("music", prompt);
 };
 
+$("make-site").onclick = () => {
+  const prompt = $("message").value.trim();
+  if (!prompt) { $("chat-error").textContent = "Сначала опиши сайт или приложение в поле сообщения."; return; }
+  $("message").value = "";
+  makeSite(prompt);
+};
+
 $("chat-form").onsubmit = async (event) => {
   event.preventDefault();
   const text = $("message").value.trim();
   if (!text) return;
   stopSpeech();
   primeSpeech();
-  const command = text.match(/^\/(image|video|music|картинка|видео|музыка)\s+([\s\S]+)$/i);
+  const command = text.match(/^\/(image|video|music|site|app|картинка|видео|музыка|сайт|приложение)\s+([\s\S]+)$/i);
   if (command) {
     $("message").value = "";
-    runMedia(/image|картинка/i.test(command[1]) ? "image" : /music|музыка/i.test(command[1]) ? "music" : "video", command[2].trim());
+    if (/site|app|сайт|приложение/i.test(command[1])) makeSite(command[2].trim());
+    else runMedia(/image|картинка/i.test(command[1]) ? "image" : /music|музыка/i.test(command[1]) ? "music" : "video", command[2].trim());
+    return;
+  }
+  if (/^(создай|сделай|собери).*(сайт|лендинг|веб-приложение|приложение)/i.test(text)) {
+    $("message").value = "";
+    makeSite(text);
     return;
   }
   $("chat-error").textContent = "";
@@ -1065,9 +1485,9 @@ $("memory-form").onsubmit = async (event) => {
 (async () => {
   try {
     const health = await api("/api/health");
-    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.2";
+    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.3";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.2 · без внешних ИИ-моделей";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.3 · без внешних ИИ-моделей";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
@@ -1077,15 +1497,37 @@ $("memory-form").onsubmit = async (event) => {
 
 renderVoiceToggle();
 renderVoiceSettings();
+renderPlugins();
 // На iPhone список голосов иногда приходит с задержкой без события voiceschanged.
 setTimeout(renderVoiceSettings, 600);
 setTimeout(renderVoiceSettings, 1800);
+$("voice-preset").onchange = (event) => {
+  voicePreset = VOICE_PRESETS[event.target.value] ? event.target.value : "tabi";
+  const preset = VOICE_PRESETS[voicePreset];
+  if (voicePreset !== "custom") {
+    voiceRate = preset.rate;
+    const voice = selectedVoice();
+    if (voice) selectedVoiceKey = voiceKey(voice);
+    try {
+      localStorage.setItem("tabi-voice-preset", voicePreset);
+      localStorage.setItem("tabi-voice-rate", String(voiceRate));
+      if (selectedVoiceKey) localStorage.setItem("tabi-voice", selectedVoiceKey);
+    } catch { /* выбор просто не сохранится */ }
+  } else {
+    try { localStorage.setItem("tabi-voice-preset", voicePreset); } catch { /* выбор просто не сохранится */ }
+  }
+  renderVoiceSettings();
+};
 $("voice-select").onchange = (event) => {
+  voicePreset = "custom";
+  try { localStorage.setItem("tabi-voice-preset", voicePreset); } catch { /* выбор просто не сохранится */ }
   selectedVoiceKey = event.target.value;
   try { localStorage.setItem("tabi-voice", selectedVoiceKey); } catch { /* выбор просто не сохранится */ }
   renderVoiceSettings();
 };
 $("voice-rate").onchange = (event) => {
+  voicePreset = "custom";
+  try { localStorage.setItem("tabi-voice-preset", voicePreset); } catch { /* выбор просто не сохранится */ }
   voiceRate = Number(event.target.value) || 1;
   try { localStorage.setItem("tabi-voice-rate", String(voiceRate)); } catch { /* выбор просто не сохранится */ }
 };
@@ -1095,10 +1537,11 @@ $("voice-preview").onclick = (event) => {
   if (activeSpeakButton === btn && voiceSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
     stopSpeech();
   } else {
-    speakText("Привет! Я Tabi, помощник Tabigat Studio. Так будет звучать мой голос.", btn);
+    speakText(VOICE_PRESETS[voicePreset]?.phrase || VOICE_PRESETS.tabi.phrase, btn);
   }
 };
 $("voice-toggle").onclick = () => {
+  if (!pluginEnabled("voice")) { requirePlugin("voice"); return; }
   if (!voiceSupported) return;
   autoVoice = !autoVoice;
   try { localStorage.setItem("tabi-auto-voice", autoVoice ? "1" : "0"); } catch { /* выбор просто не сохранится */ }
