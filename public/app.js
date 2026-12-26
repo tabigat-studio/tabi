@@ -17,10 +17,10 @@ let voicePreset = "tabi";
 const VOICE_PRESETS = {
   // f0 — высота нашего синтезатора в герцах, formant — размер «голосового тракта»,
   // bright — яркость, energy — бодрость интонации. pitch/prefer нужны голосу устройства.
-  malik: { label: "Малик молодой", f0: 148, formant: 1.06, bright: 1.1, energy: 1.15, pitch: 1.12, rate: 1.02, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Привет, Даниэль! Это наш собственный голос «Малик молодой»: молодой, бодрый и командный." },
-  tabi: { label: "Таби дружелюбный", f0: 178, formant: 1.16, bright: 1.2, energy: 1.05, pitch: 1.18, rate: 0.98, prefer: ["milena","katya","anna","elena","female","жен"], phrase: "Привет! Я Tabi, дружелюбный помощник Tabigat Studio. Так звучит мой совершенно новый собственный голос." },
-  daniel: { label: "Даниэль руководитель", f0: 112, formant: 0.92, bright: 0.9, energy: 0.85, pitch: 0.88, rate: 0.94, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Говорит наш собственный голос «Даниэль руководитель»: спокойно, уверенно и по делу." },
-  custom: { label: "Свой вручную", f0: 142, formant: 1, bright: 1, energy: 1, pitch: 1, rate: 1, prefer: [], phrase: "Привет! Это ручной выбор голоса." },
+  malik: { label: "Малик молодой", f0: 142, formant: 1.03, bright: 1.02, energy: 1.08, breath: 0.05, vibrato: 0.012, warmth: 5200, pitch: 1.12, rate: 1.02, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Привет, Даниэль! Это наш собственный голос «Малик молодой»: молодой, бодрый и командный." },
+  tabi: { label: "Таби дружелюбный", f0: 168, formant: 1.1, bright: 1.05, energy: 1.0, breath: 0.07, vibrato: 0.016, warmth: 5600, pitch: 1.18, rate: 0.98, prefer: ["milena","katya","anna","elena","female","жен"], phrase: "Привет! Я Tabi, дружелюбный помощник Tabigat Studio. Так звучит мой совершенно новый собственный голос." },
+  daniel: { label: "Даниэль руководитель", f0: 110, formant: 0.94, bright: 0.92, energy: 0.85, breath: 0.04, vibrato: 0.008, warmth: 4400, pitch: 0.88, rate: 0.94, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Говорит наш собственный голос «Даниэль руководитель»: спокойно, уверенно и по делу." },
+  custom: { label: "Свой вручную", f0: 138, formant: 1, bright: 1, energy: 1, breath: 0.05, vibrato: 0.012, warmth: 5000, pitch: 1, rate: 1, prefer: [], phrase: "Привет! Это ручной выбор голоса." },
 };
 try {
   autoVoice = localStorage.getItem("tabi-auto-voice") === "1";
@@ -111,7 +111,7 @@ function renderVoiceSettings() {
     preview.disabled = !ownVoiceSupported;
     const presetLabel = VOICE_PRESETS[voicePreset]?.label || "Таби дружелюбный";
     hint.textContent = ownVoiceSupported
-      ? `Сейчас говорит совершенно новый собственный голос Tabi: «${presetLabel}». Он собирается прямо в браузере из русских фонем и формант на Web Audio, без голоса устройства. Честно: звучит как робот, это не клонирование и не нейросеть, качество ниже голоса устройства.`
+      ? `Сейчас говорит совершенно новый собственный голос Tabi: «${presetLabel}». Он собирается прямо в браузере из русских фонем и формант на Web Audio, без голоса устройства. Мы научили его звучать естественнее: плавные переходы, интонация, ритм и лёгкое дыхание. Честно: это всё равно синтезатор, не клонирование и не нейросеть, качество ниже настоящего голоса.`
       : "Этот браузер не умеет Web Audio, наш синтезатор недоступен. Выбери голос устройства.";
     return;
   }
@@ -201,8 +201,9 @@ function speechChunks(text) {
 // ===== Собственный синтезатор речи Tabi на Web Audio =====
 // Совершенно новый голос, а не голос устройства: текст превращается в русские
 // фонемы, а звук собирается из источника голоса (пила на высоте f0) и формантных
-// фильтров, как в настоящем голосовом тракте. Согласные — шум и взрывы,
-// ритм и интонация задаются по предложениям. Честно: звучит как робот,
+// фильтров, как в настоящем голосовом тракте. Плавные переходы между звуками,
+// редукция безударных гласных, дыхание, лёгкое вибрато и естественная интонация.
+// Честно: это синтезатор,
 // это не клонирование и не нейросеть, качество ниже голоса устройства.
 let ownCtx = null;
 let ownMaster = null;
@@ -215,8 +216,8 @@ const OWN_VOWELS = {
   "э": [530, 1840, 2480], "и": [270, 2290, 3010], "ы": [350, 1400, 2500],
 };
 const OWN_FRICATIVES = { // центр шума и сила
-  "с": [6500, 0.5], "з": [5500, 0.32], "ш": [3500, 0.55], "ж": [3000, 0.38],
-  "щ": [4500, 0.5], "ф": [5500, 0.4], "в": [4500, 0.22], "х": [1800, 0.4],
+  "с": [6000, 0.34], "з": [5000, 0.24], "ш": [3200, 0.38], "ж": [2800, 0.28],
+  "щ": [4200, 0.36], "ф": [5000, 0.28], "в": [4200, 0.17], "х": [1700, 0.28],
 };
 const OWN_STOPS = { "п": 0, "б": 1, "т": 0, "д": 1, "к": 0, "г": 1 }; // 1 — звонкий
 
@@ -268,8 +269,9 @@ function ownPhonemes(text) {
     const word = token;
     const vowelCount = (word.match(/[аеиоуыэюя]/g) || []).length;
     let vowelIndex = 0;
-    // Ударение без словаря не знаем: выделяем предпоследний слог, как чаще в русском.
-    const stressAt = Math.max(0, vowelCount - 2);
+    // Ударения частых слов знаем точно, остальные — предпоследний слог.
+    const OWN_STRESS = { "привет":1,"даниэль":2,"таби":0,"табигат":2,"студио":0,"спасибо":1,"пожалуйста":1,"хорошо":2,"сегодня":1,"завтра":0,"вчера":1,"работа":1,"проект":1,"игра":1,"голос":0,"музыка":0,"видео":0,"картинка":1,"сайт":0,"помощник":1,"дружелюбный":2,"молодой":2,"руководитель":3,"собственный":0,"настоящий":1,"естественнее":1,"компьютер":1,"программирование":3,"здравствуйте":0,"конечно":1,"понятно":1,"готово":1,"давай":1,"сделаем":0,"проверить":1,"обновить":2,"страница":0,"настройки":1,"послушать":1 };
+    const stressAt = OWN_STRESS[word] ?? Math.max(0, vowelCount - 2);
     for (let i = 0; i < word.length; i += 1) {
       const ch = word[i];
       const prev = word[i - 1] || "";
@@ -332,8 +334,12 @@ function ownSpeakChunk(text, preset, rate) {
   if (!phonemes.length) return 0;
   const master = ctx.createGain();
   master.gain.value = 0.9;
+  const warmth = ctx.createBiquadFilter(); warmth.type = "lowpass";
+  warmth.frequency.value = preset.warmth || 5000; warmth.Q.value = 0.4;
   const comp = ctx.createDynamicsCompressor();
-  master.connect(comp); comp.connect(ctx.destination);
+  comp.threshold.value = -18; comp.knee.value = 18; comp.ratio.value = 3;
+  comp.attack.value = 0.008; comp.release.value = 0.18;
+  master.connect(warmth); warmth.connect(comp); comp.connect(ctx.destination);
   ownMaster = master;
   const speed = Math.max(0.6, Math.min(1.6, rate || 1));
   const question = /\?\s*$/.test(text.trim());
@@ -348,18 +354,34 @@ function ownSpeakChunk(text, preset, rate) {
     const filter = ctx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = freq; filter.Q.value = q;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, when);
-    g.gain.linearRampToValueAtTime(gainValue, when + Math.min(0.025, dur / 3));
+    g.gain.linearRampToValueAtTime(gainValue, when + Math.min(0.045, dur / 2));
     g.gain.setValueAtTime(gainValue, Math.max(when, when + dur - 0.03));
     g.gain.linearRampToValueAtTime(0, when + dur);
     src.connect(filter); filter.connect(g); g.connect(master);
     src.start(when); src.stop(when + dur + 0.02);
   };
+  // Тихий вдох перед длинной фразой, как у живого человека.
+  if (text.trim().length > 45) { noiseAt(t, 0.16, 1400, 0.035, 0.45); t += 0.14; }
   const voicedAt = (when, dur, f0, formants, gainValue, trill = false) => {
     const osc = ctx.createOscillator(); osc.type = "sawtooth";
-    osc.frequency.setValueAtTime(f0 * 0.97, when);
-    osc.frequency.linearRampToValueAtTime(f0, when + Math.min(0.05, dur / 2));
-    osc.frequency.linearRampToValueAtTime(f0 * 0.94, when + dur);
+    // Плавный вход высоты без скачков между звуками.
+    osc.frequency.setValueAtTime(f0 * 0.985, when);
+    osc.frequency.exponentialRampToValueAtTime(f0, when + Math.min(0.07, dur * 0.6));
+    osc.frequency.exponentialRampToValueAtTime(Math.max(50, f0 * 0.97), when + dur);
+    // Лёгкое вибрато, как у живого голоса: нарастает к концу звука.
+    const vib = ctx.createOscillator(); vib.frequency.value = 5.2;
+    const vibGain = ctx.createGain();
+    vibGain.gain.setValueAtTime(0, when);
+    vibGain.gain.linearRampToValueAtTime(f0 * (preset.vibrato || 0.012), when + dur);
+    vib.connect(vibGain); vibGain.connect(osc.frequency);
+    vib.start(when); vib.stop(when + dur + 0.03);
     const srcGain = ctx.createGain(); srcGain.gain.value = 1;
+    // Тёплый нижний тон и лёгкое дыхание поверх голоса.
+    const sub = ctx.createOscillator(); sub.type = "sine"; sub.frequency.value = f0;
+    const subGain = ctx.createGain(); subGain.gain.value = 0.18;
+    sub.connect(subGain); subGain.connect(master);
+    sub.start(when); sub.stop(when + dur + 0.03);
+    if ((preset.breath || 0) > 0) noiseAt(when, dur, 2600, gainValue * preset.breath, 0.5);
     if (trill) { // «р»: прерывание голоса языком, около 24 раз в секунду
       const lfo = ctx.createOscillator(); lfo.frequency.value = 24;
       const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.45;
@@ -372,30 +394,34 @@ function ownSpeakChunk(text, preset, rate) {
     const gains = [1, 0.55, 0.28];
     formants.forEach((freq, idx) => {
       const filter = ctx.createBiquadFilter(); filter.type = "bandpass";
-      filter.Q.value = idx === 0 ? 6 : 9;
+      filter.Q.value = idx === 0 ? 4.5 : 7;
       const target = freq * preset.formant;
       if (prevFormants && idx < prevFormants.length) {
         filter.frequency.setValueAtTime(prevFormants[idx] * preset.formant, when);
-        filter.frequency.exponentialRampToValueAtTime(Math.max(60, target), when + Math.min(0.045, dur / 2));
+        filter.frequency.exponentialRampToValueAtTime(Math.max(60, target), when + Math.min(0.075, dur * 0.75));
       } else filter.frequency.value = target;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0, when);
-      g.gain.linearRampToValueAtTime(gainValue * gains[idx] * preset.bright, when + Math.min(0.03, dur / 3));
-      g.gain.setValueAtTime(gainValue * gains[idx] * preset.bright, Math.max(when, when + dur - 0.035));
+      g.gain.linearRampToValueAtTime(gainValue * gains[idx] * preset.bright, when + Math.min(0.05, dur / 2));
+      g.gain.setValueAtTime(gainValue * gains[idx] * preset.bright, Math.max(when, when + dur - 0.05));
       g.gain.linearRampToValueAtTime(0, when + dur);
       srcGain.connect(filter); filter.connect(g); g.connect(master);
     });
     osc.start(when); osc.stop(when + dur + 0.02);
     prevFormants = formants;
   };
-  for (const p of phonemes) {
+  for (let pi = 0; pi < phonemes.length; pi += 1) { const p = phonemes[pi];
     let dur = p.dur / speed;
     // Интонация: фраза слегка понижается, вопрос в конце поднимается.
     const progress = vowelsSeen / totalVowels;
-    let pitchMul = 1.06 - 0.14 * progress;
-    if (question && progress > 0.72) pitchMul += (progress - 0.72) * 1.1 * preset.energy;
-    if (exclaim) pitchMul *= 1.07;
-    if (p.stress) { pitchMul *= 1.08; dur *= 1.22; }
+    // Естественная мелодика: мягкий подъём в начале, спуск к концу фразы,
+    // вопрос поднимается, восклицание живее, ударный слог чуть выше и длиннее.
+    let pitchMul = 1.03 + 0.035 * Math.sin(Math.min(1, progress) * Math.PI) - 0.11 * progress;
+    if (question && progress > 0.68) pitchMul += (progress - 0.68) * 0.85 * preset.energy;
+    if (exclaim) pitchMul *= 1.06;
+    if (p.stress) { pitchMul *= 1.07; dur *= 1.28; }
+    else if (p.type === "vowel") dur *= 0.88; // безударные короче, как в живой речи
+    if (p.type === "vowel" && progress > 0.85) dur *= 1.18; // конец фразы тянется
     const f0 = preset.f0 * pitchMul;
     if (p.type === "pause") {
       // Пауза между предложениями не зависит от скорости так сильно.
@@ -404,25 +430,29 @@ function ownSpeakChunk(text, preset, rate) {
     }
     if (p.type === "vowel") {
       vowelsSeen += 1;
-      const formants = OWN_VOWELS[p.ch];
+      let formants = OWN_VOWELS[p.ch];
+      // Редукция: безударное «о» звучит ближе к «а», безударные тише и короче.
+      if (!p.stress && p.ch === "о") formants = [620, 980, 2420];
+      if (!p.stress && p.ch === "а") formants = [660, 1080, 2440];
+      if (!p.stress && p.ch === "э") formants = [450, 1700, 2480];
       // После мягкого согласного вторая форманта выше: слышится «мягкость».
-      voicedAt(t, dur + 0.025, f0, p.soft ? [formants[0], formants[1] * 1.35, formants[2]] : formants, 0.5);
+      voicedAt(t, dur + 0.045, f0, p.soft ? [formants[0], formants[1] * 1.3, formants[2]] : formants, p.stress ? 0.52 : 0.42);
     } else if (p.type === "glide") {
-      voicedAt(t, dur + 0.02, f0 * 1.04, [300, 2100, 2900], 0.34);
+      voicedAt(t, dur + 0.04, f0 * 1.03, [300, 2050, 2850], 0.3);
     } else if (p.type === "nasal") {
-      voicedAt(t, dur + 0.02, f0, p.ch === "м" ? [280, 950, 2200] : [280, 1400, 2500], 0.4);
+      voicedAt(t, dur + 0.04, f0, p.ch === "м" ? [280, 950, 2200] : [280, 1350, 2450], 0.36);
     } else if (p.type === "liquid") {
-      voicedAt(t, dur + 0.02, f0, p.ch === "л" ? [360, 1250, 2600] : [420, 1300, 2500], 0.42, p.ch === "р");
+      voicedAt(t, dur + 0.04, f0, p.ch === "л" ? [360, 1200, 2550] : [420, 1250, 2450], 0.38, p.ch === "р");
     } else if (p.type === "fric") {
       const [freq, strength] = OWN_FRICATIVES[p.ch];
-      noiseAt(t, dur, freq * (p.soft ? 1.18 : 1), strength * 0.55);
+      noiseAt(t, dur + 0.015, freq * (p.soft ? 1.15 : 1), strength * 0.5);
       if ("зжв".includes(p.ch)) voicedAt(t, dur, f0, [420, 1300, 2500], 0.2);
     } else if (p.type === "stop") {
       const voiced = OWN_STOPS[p.ch] === 1;
       const closure = dur * (voiced ? 0.55 : 0.78);
       if (voiced) voicedAt(t, closure, f0 * 0.85, [240, 800, 2000], 0.22);
       const burstFreq = "к г".includes(p.ch) ? 1800 : ("т д".includes(p.ch) ? 4200 : 2600);
-      noiseAt(t + closure, Math.max(0.025, dur - closure), burstFreq, voiced ? 0.22 : 0.38, 0.8);
+      noiseAt(t + closure, Math.max(0.03, dur - closure), burstFreq, voiced ? 0.16 : 0.27, 0.7);
     }
     t += dur;
   }
@@ -743,8 +773,14 @@ async function makeSite(prompt) {
 }
 
 
+// Привычный адрес Tabi — https://tabigat-studio.github.io/tabi/ (GitHub Pages:
+// только статика, без сервера и базы). API и база честно остаются на Worker.
+const API_BASE = location.hostname === "tabigat-studio.github.io"
+  ? "https://tabi.mrmalyuskinyt.workers.dev"
+  : "";
 async function api(path, options = {}) {
-  const res = await fetch(path, {
+  const res = await fetch(API_BASE + path, {
+    credentials: "include",
     headers: { "content-type": "application/json" },
     ...options,
   });
@@ -949,8 +985,9 @@ async function streamChat(payload, replaceDiv = null) {
   thinking.textContent = "Tabi думает";
   div.appendChild(thinking);
   div.scrollIntoView({ behavior: "smooth", block: "end" });
-  const res = await fetch("/api/chat", {
+  const res = await fetch(API_BASE + "/api/chat", {
     method: "POST",
+    credentials: "include",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ ...payload, plugins: tabiPlugins, stream: true }),
   });
