@@ -421,9 +421,11 @@ function showSuggestions() {
   box.innerHTML = "";
   const examples = [
     "Расскажи про Mystery World",
-    "Сколько будет (12 + 8) * 3?",
-    "Напиши запрос к API на JavaScript",
-    "Что ты умеешь?",
+    "Что такое фотосинтез?",
+    "Столица Японии?",
+    "Исправь текст: приветик, я севодня сделал Tabi",
+    "Идеи для Mystery World",
+    "Напиши POST-запрос",
   ];
   for (const example of examples) {
     const btn = document.createElement("button");
@@ -564,7 +566,7 @@ async function showChat(user) {
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
   await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
   if (!$("messages").children.length) {
-    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.0 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
+    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.1 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();
   }
 }
@@ -1063,9 +1065,9 @@ $("memory-form").onsubmit = async (event) => {
 (async () => {
   try {
     const health = await api("/api/health");
-    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.0";
+    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.1";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.0 · без внешних ИИ-моделей";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.1 · без внешних ИИ-моделей";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
@@ -1114,3 +1116,35 @@ for (const btn of document.querySelectorAll("[data-prompt]")) {
     $("message").focus();
   };
 }
+
+
+// Интерфейс конкурента: боковая колонка, настройки и удобный ввод одной рукой.
+function setSidebar(open) {
+  document.body.classList.toggle("sidebar-open", open);
+  $("sidebar-backdrop")?.classList.toggle("hidden", !open);
+}
+function setSettings(open) {
+  $("settings-panel")?.classList.toggle("hidden", !open);
+  $("settings-backdrop")?.classList.toggle("hidden", !open);
+}
+$("sidebar-open")?.addEventListener("click", () => setSidebar(true));
+$("sidebar-close")?.addEventListener("click", () => setSidebar(false));
+$("sidebar-backdrop")?.addEventListener("click", () => setSidebar(false));
+$("settings-open")?.addEventListener("click", () => setSettings(true));
+$("settings-close")?.addEventListener("click", () => setSettings(false));
+$("settings-backdrop")?.addEventListener("click", () => setSettings(false));
+$("composer-voice")?.addEventListener("click", () => setSettings(true));
+$("conversations")?.addEventListener("click", () => { if (window.innerWidth <= 860) setSidebar(false); });
+const messageBox = $("message");
+function growMessage() {
+  if (!messageBox) return;
+  messageBox.style.height = "auto";
+  messageBox.style.height = Math.min(messageBox.scrollHeight, 160) + "px";
+}
+messageBox?.addEventListener("input", growMessage);
+messageBox?.addEventListener("keydown", (event) => {
+  if (event.key === "Enter" && !event.shiftKey && window.innerWidth > 860) {
+    event.preventDefault();
+    $("chat-form").requestSubmit();
+  }
+});

@@ -31,7 +31,7 @@
       <span class="eyebrow">Свой ИИ · Tabigat Studio</span>
       <img class="hero-logo" src="tabi-logo.webp" alt="Логотип Tabi" width="132" height="132">
       <h1>Tabi</h1>
-      <p class="hero-lead">Собственный ИИ со своим мозгом 1.0 без чужих моделей: код, тексты, картинки, видео, музыка и голос.</p>
+      <p class="hero-lead">Собственный ИИ со своим мозгом 1.1 без чужих моделей: код, тексты, картинки, видео, музыка и голос.</p>
       <ul class="feature-row" aria-label="Возможности Tabi">
         <li>Код</li><li>Картинки</li><li>Видео</li><li>Музыка</li><li>Голос</li><li>Память</li>
       </ul>
@@ -61,10 +61,16 @@
     </div>
   </section>
 
-  <section id="chat" class="hidden">
-    <aside class="card sidebar">
-      <button id="new-chat" type="button" class="primary wide">+ Новый чат</button>
-      <div class="side-section">
+  <section id="chat" class="hidden" aria-label="Чат Tabi">
+    <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+    <aside id="sidebar" class="sidebar" aria-label="Чаты и память">
+      <div class="side-brand">
+        <img src="tabi-logo.webp" alt="" width="40" height="40">
+        <div><strong>Tabi</strong><small>Tabigat Studio</small></div>
+        <button id="sidebar-close" type="button" class="icon-btn side-close" aria-label="Закрыть меню">×</button>
+      </div>
+      <button id="new-chat" type="button" class="primary wide new-chat-btn">+ Новый чат</button>
+      <div class="side-section side-chats">
         <h2>Мои чаты</h2>
         <ul id="conversations"></ul>
       </div>
@@ -80,33 +86,53 @@
         <h2>Модерация</h2>
         <ul id="admin-users"></ul>
       </div>
+      <p class="side-note">Собственный мозг Tabi 1.1 · без внешних ИИ-моделей</p>
     </aside>
 
-    <div class="card chatbox">
+    <div class="chatbox">
       <div class="chat-head">
-        <div>
-          <span class="eyebrow" id="model-label">Собственный мозг Tabi 1.0 · без внешних ИИ-моделей</span>
-          <h2>Чем помочь?</h2>
+        <button id="sidebar-open" type="button" class="icon-btn" aria-label="Открыть чаты">☰</button>
+        <div class="chat-title">
+          <strong>Tabi</strong>
+          <span id="model-label">Собственный мозг Tabi 1.1 · без внешних ИИ-моделей</span>
         </div>
-        <img src="tabi-logo.webp" alt="" width="52" height="52" class="chat-logo">
+        <button id="settings-open" type="button" class="ghost-btn settings-btn" aria-label="Открыть настройки голоса и студии">Настройки</button>
       </div>
 
-      <div class="quick" aria-label="Быстрые действия">
-        <button type="button" data-prompt="Помоги написать код: ">Написать код</button>
-        <button type="button" data-prompt="Найди ошибку в этом коде и объясни исправление:&#10;&#10;">Найти ошибку</button>
-        <button type="button" data-prompt="Объясни простыми словами, как работает: ">Объяснить</button>
-        <button type="button" data-prompt="Проверь архитектуру и риски этого решения: ">Проверить решение</button>
-        <button type="button" id="make-image" class="accent-btn">Картинка</button>
-        <button type="button" id="make-video" class="accent-btn">Видео</button>
-        <button type="button" id="make-music" class="accent-btn">Музыка</button>
-      </div>
+      <div id="messages" aria-live="polite"></div>
+      <div id="suggestions" class="suggestions hidden" aria-label="Примеры вопросов"></div>
 
+      <div class="composer-wrap">
+        <div class="quick" aria-label="Быстрые действия">
+          <button type="button" data-prompt="Помоги написать код: ">Код</button>
+          <button type="button" data-prompt="Найди ошибку в этом коде и объясни исправление:&#10;&#10;">Ошибка</button>
+          <button type="button" data-prompt="Объясни простыми словами, как работает: ">Объяснить</button>
+          <button type="button" data-prompt="Идеи для Mystery World">Идеи</button>
+        </div>
+        <form id="chat-form">
+          <textarea id="message" rows="1" maxlength="4000" placeholder="Спроси Tabi или опиши картинку, музыку и видео…" required></textarea>
+          <div class="composer-tools" aria-label="Инструменты Tabi">
+            <button type="button" id="composer-voice" class="tool-btn" aria-label="Голос и автоозвучка">Голос</button>
+            <button type="button" id="make-image" class="tool-btn">Картинка</button>
+            <button type="button" id="make-music" class="tool-btn">Музыка</button>
+            <button type="button" id="make-video" class="tool-btn">Видео</button>
+            <button class="primary send-btn" type="submit" aria-label="Отправить сообщение">↑</button>
+          </div>
+        </form>
+        <p id="chat-error" class="error" role="alert"></p>
+        <p class="composer-note">Tabi — конкурент ChatGPT в развитии: свой мозг, честные ответы, пока слабее по общим знаниям.</p>
+      </div>
+    </div>
+
+    <div id="settings-backdrop" class="settings-backdrop hidden"></div>
+    <section id="settings-panel" class="settings-panel hidden" aria-labelledby="settings-title">
+      <div class="settings-head">
+        <div><h2 id="settings-title">Настройки Tabi</h2><p>Голос, музыка и видео аккуратно спрятаны здесь.</p></div>
+        <button id="settings-close" type="button" class="icon-btn" aria-label="Закрыть настройки">×</button>
+      </div>
       <section class="voice-panel" aria-labelledby="voice-title">
         <div class="voice-panel-head">
-          <div>
-            <h3 id="voice-title">Голос Tabi</h3>
-            <p>Выбери голос устройства и скорость речи.</p>
-          </div>
+          <div><h3 id="voice-title">Голос Tabi</h3><p>Выбери голос устройства и скорость речи.</p></div>
           <button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="false">Автоозвучка: выключена</button>
         </div>
         <div class="voice-controls">
@@ -115,65 +141,40 @@
           </label>
           <label class="voice-field">Скорость
             <select id="voice-rate" aria-label="Скорость речи">
-              <option value="0.8">Медленно</option>
-              <option value="0.9">Спокойно</option>
-              <option value="1">Обычная</option>
-              <option value="1.1">Быстрее</option>
-              <option value="1.25">Быстро</option>
+              <option value="0.8">Медленно</option><option value="0.9">Спокойно</option>
+              <option value="1">Обычная</option><option value="1.1">Быстрее</option><option value="1.25">Быстро</option>
             </select>
           </label>
           <button type="button" id="voice-preview" class="ghost-btn voice-preview">Послушать</button>
         </div>
         <p id="voice-hint" class="voice-hint"></p>
       </section>
-
-
       <section class="voice-panel studio-panel" aria-labelledby="studio-title">
         <div class="voice-panel-head">
-          <div>
-            <h3 id="studio-title">Студия Tabi: видео и музыка</h3>
-            <p>Опиши идею в поле сообщения ниже и нажми «Видео» или «Музыка». Музыку Tabi сочиняет сам: мелодия, аккорды, бас и ритм. Видео монтирует из сгенерированных сцен с движением камеры, переходами, подписями и музыкой.</p>
-          </div>
+          <div><h3 id="studio-title">Студия Tabi</h3><p>Настроение, темп и длительность музыки. Видео монтируется из сцен с движением камеры и музыкой.</p></div>
         </div>
         <div class="studio-controls">
           <label class="voice-field">Настроение
             <select id="music-mood" aria-label="Настроение музыки">
-              <option value="happy">Радостная</option>
-              <option value="calm">Спокойная</option>
-              <option value="epic">Эпичная</option>
-              <option value="sad">Грустная</option>
-              <option value="electronic">Электронная</option>
+              <option value="happy">Радостная</option><option value="calm">Спокойная</option>
+              <option value="epic">Эпичная</option><option value="sad">Грустная</option><option value="electronic">Электронная</option>
             </select>
           </label>
           <label class="voice-field">Темп
             <select id="music-tempo" aria-label="Темп музыки">
-              <option value="72">Медленный · 72</option>
-              <option value="88">Спокойный · 88</option>
-              <option value="104" selected>Обычный · 104</option>
-              <option value="120">Быстрый · 120</option>
-              <option value="132">Очень быстрый · 132</option>
+              <option value="72">Медленный · 72</option><option value="88">Спокойный · 88</option>
+              <option value="104" selected>Обычный · 104</option><option value="120">Быстрый · 120</option><option value="132">Очень быстрый · 132</option>
             </select>
           </label>
-          <label class="voice-field">Длительность музыки
+          <label class="voice-field">Длительность
             <select id="music-duration" aria-label="Длительность музыки">
-              <option value="15">15 секунд</option>
-              <option value="24" selected>24 секунды</option>
-              <option value="40">40 секунд</option>
+              <option value="15">15 секунд</option><option value="24" selected>24 секунды</option><option value="40">40 секунд</option>
             </select>
           </label>
           <label class="studio-check"><input type="checkbox" id="video-music" checked> Музыка в видео</label>
         </div>
       </section>
-
-      <div id="suggestions" class="suggestions hidden" aria-label="Примеры вопросов"></div>
-      <div id="messages" aria-live="polite"></div>
-
-      <form id="chat-form">
-        <textarea id="message" rows="3" maxlength="4000" placeholder="Напиши сообщение или опиши картинку, видео или музыку и нажми нужную кнопку…" required></textarea>
-        <button class="primary send-btn" type="submit">Отправить</button>
-      </form>
-      <p id="chat-error" class="error" role="alert"></p>
-    </div>
+    </section>
   </section>
 </main>
 <script src="/app.js"></script>
