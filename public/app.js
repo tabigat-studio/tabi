@@ -420,12 +420,12 @@ function showSuggestions() {
   if (!box) return;
   box.innerHTML = "";
   const examples = [
-    "Расскажи про Mystery World",
-    "Что такое фотосинтез?",
-    "Столица Японии?",
-    "Исправь текст: приветик, я севодня сделал Tabi",
-    "Идеи для Mystery World",
-    "Напиши POST-запрос",
+    "Объясни просто, почему небо голубое",
+    "Что лучше: GitHub Pages или Cloudflare Worker?",
+    "Проверь меня по фотосинтезу",
+    "Разбери задачу: план развития Tabi",
+    "Сценарий видео про Mystery World",
+    "Как защитить приложение от XSS?",
   ];
   for (const example of examples) {
     const btn = document.createElement("button");
@@ -566,7 +566,7 @@ async function showChat(user) {
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
   await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
   if (!$("messages").children.length) {
-    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.1 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
+    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.2 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();
   }
 }
@@ -1065,9 +1065,9 @@ $("memory-form").onsubmit = async (event) => {
 (async () => {
   try {
     const health = await api("/api/health");
-    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.1";
+    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.2";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.1 · без внешних ИИ-моделей";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.2 · без внешних ИИ-моделей";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
