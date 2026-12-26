@@ -151,3 +151,25 @@ li button{padding:5px 10px;margin-left:7px;font-size:13px;border-radius:999px}
 .msg.media audio{width:min(520px,100%)}
 @media(max-width:860px){.studio-controls{grid-template-columns:1fr 1fr}.studio-check{grid-column:1/-1}}
 @media(max-width:520px){.studio-controls{grid-template-columns:1fr}}
+
+/* Markdown, потоковый ответ и подсказки */
+.msg{white-space:normal}
+.msg-body>:first-child{margin-top:0}.msg-body>:last-child{margin-bottom:0}
+.md-p{margin:0 0 10px}.md-h{margin:14px 0 8px;line-height:1.25}
+h3.md-h{font-size:19px}h4.md-h{font-size:17px}h5.md-h,h6.md-h{font-size:15.5px}
+.md-list{list-style:disc;padding-left:22px;margin:0 0 10px}
+ol.md-list{list-style:decimal}
+.md-list li{background:none;border:0;padding:2px 0;margin:0;color:inherit;font-size:inherit}
+.md-quote{margin:10px 0;padding:10px 14px;border-left:3px solid var(--cyan);background:rgba(8,47,73,.45);border-radius:0 12px 12px 0;color:#dbeafe}
+.md-table{border-collapse:collapse;margin:10px 0;width:100%;font-size:14.5px;display:block;overflow-x:auto}
+.md-table th,.md-table td{border:1px solid var(--line-strong);padding:8px 10px;text-align:left;white-space:nowrap}
+.md-table th{background:rgba(22,38,90,.8)}
+.inline-code{font-family:ui-monospace,Menlo,Consolas,monospace;background:rgba(3,9,24,.75);border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:.92em}
+.msg a{color:#7dd3fc}
+.tok-keyword{color:#93c5fd;font-weight:650}.tok-string{color:#86efac}.tok-number{color:#fca5a5}.tok-comment{color:#7f96c4;font-style:italic}
+.msg-actions{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+.thinking{color:var(--muted)}
+.thinking::after{content:"…";animation:tabi-dots 1.1s steps(4) infinite}
+@keyframes tabi-dots{0%{opacity:.2}50%{opacity:1}100%{opacity:.2}}
+.suggestions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
+.suggestion{border-radius:999px;padding:9px 14px;font-size:14px}

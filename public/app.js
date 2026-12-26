@@ -276,37 +276,231 @@ function addCodeBlock(parent, code, language) {
   head.append(label, copy);
   const pre = document.createElement("pre");
   const codeEl = document.createElement("code");
-  codeEl.textContent = code;
+  highlightCode(codeEl, code);
   pre.appendChild(codeEl);
   wrap.append(head, pre);
   parent.appendChild(wrap);
 }
+// Красивый безопасный Markdown: всё вставляется только через textContent,
+// HTML из ответа никогда не выполняется.
+function addInline(parent, text) {
+  const re = /(\*\*[^*]+\*\*|\*[^*\n]+\*|`[^`\n]+`|\[[^\]]+\]\(https?:\/\/[^\s)]+\))/g;
+  let last = 0, m;
+  while ((m = re.exec(text))) {
+    if (m.index > last) parent.appendChild(document.createTextNode(text.slice(last, m.index)));
+    const tok = m[0];
+    if (tok.startsWith("**")) { const el = document.createElement("strong"); el.textContent = tok.slice(2, -2); parent.appendChild(el); }
+    else if (tok.startsWith("`")) { const el = document.createElement("code"); el.className = "inline-code"; el.textContent = tok.slice(1, -1); parent.appendChild(el); }
+    else if (tok.startsWith("[")) {
+      const link = tok.match(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/);
+      const a = document.createElement("a"); a.href = link[2]; a.textContent = link[1];
+      a.target = "_blank"; a.rel = "noopener noreferrer"; parent.appendChild(a);
+    } else { const el = document.createElement("em"); el.textContent = tok.slice(1, -1); parent.appendChild(el); }
+    last = m.index + tok.length;
+  }
+  if (last < text.length) parent.appendChild(document.createTextNode(text.slice(last)));
+}
+function highlightCode(codeEl, code) {
+  const re = /(\/\/[^\n]*|#[^\n]*|'[^'\n]*'|"[^"\n]*"|`[^`\n]*`|\b(?:const|let|var|function|return|await|async|if|else|for|while|new|class|import|from|export|try|catch|throw)\b|\b\d+(?:\.\d+)?\b)/g;
+  let last = 0, m;
+  while ((m = re.exec(code))) {
+    if (m.index > last) codeEl.appendChild(document.createTextNode(code.slice(last, m.index)));
+    const span = document.createElement("span");
+    const tok = m[0];
+    span.className = tok.startsWith("//") || tok.startsWith("#") ? "tok-comment"
+      : /^['"`]/.test(tok) ? "tok-string" : /^\d/.test(tok) ? "tok-number" : "tok-keyword";
+    span.textContent = tok;
+    codeEl.appendChild(span);
+    last = m.index + tok.length;
+  }
+  if (last < code.length) codeEl.appendChild(document.createTextNode(code.slice(last)));
+}
+function renderMarkdown(parent, text) {
+  parent.innerHTML = "";
+  const parts = String(text).split(/```([\w+-]*)\n?([\s\S]*?)(?:```|$)/g);
+  for (let i = 0; i < parts.length; i += 3) {
+    if (parts[i]) renderMarkdownText(parent, parts[i]);
+    if (i + 2 < parts.length && parts[i + 2] !== undefined && parts[i + 1] !== undefined) {
+      addCodeBlock(parent, parts[i + 2].replace(/\n$/, ""), parts[i + 1]);
+    }
+  }
+}
+function renderMarkdownText(parent, text) {
+  const lines = text.split("\n");
+  let list = null, listType = null, table = null;
+  const closeList = () => { list = null; listType = null; };
+  const closeTable = () => { table = null; };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    const trimmed = line.trim();
+    if (!trimmed) { closeList(); closeTable(); continue; }
+    const heading = trimmed.match(/^(#{1,4})\s+(.*)$/);
+    if (heading) {
+      closeList(); closeTable();
+      const h = document.createElement("h" + Math.min(4, heading[1].length + 2));
+      h.className = "md-h"; addInline(h, heading[2]); parent.appendChild(h); continue;
+    }
+    if (/^---+$/.test(trimmed)) { closeList(); closeTable(); parent.appendChild(document.createElement("hr")); continue; }
+    if (trimmed.startsWith(">")) {
+      closeList(); closeTable();
+      const q = document.createElement("blockquote"); q.className = "md-quote";
+      addInline(q, trimmed.replace(/^>\s?/, "")); parent.appendChild(q); continue;
+    }
+    if (trimmed.startsWith("|") && trimmed.endsWith("|")) {
+      const cells = trimmed.slice(1, -1).split("|").map((c) => c.trim());
+      if (cells.every((c) => /^:?-{2,}:?$/.test(c))) continue;
+      closeList();
+      if (!table) {
+        table = document.createElement("table"); table.className = "md-table";
+        parent.appendChild(table);
+      }
+      const tr = document.createElement("tr");
+      const isHead = table.children.length === 0;
+      for (const cell of cells) {
+        const td = document.createElement(isHead ? "th" : "td");
+        addInline(td, cell); tr.appendChild(td);
+      }
+      table.appendChild(tr); continue;
+    }
+    closeTable();
+    const bullet = trimmed.match(/^[-*•]\s+(.*)$/);
+    const numbered = trimmed.match(/^\d+[.)]\s+(.*)$/);
+    if (bullet || numbered) {
+      const type = bullet ? "ul" : "ol";
+      if (!list || listType !== type) {
+        list = document.createElement(type); list.className = "md-list"; listType = type;
+        parent.appendChild(list);
+      }
+      const li = document.createElement("li");
+      addInline(li, (bullet || numbered)[1]); list.appendChild(li); continue;
+    }
+    closeList();
+    const p = document.createElement("p"); p.className = "md-p";
+    addInline(p, trimmed); parent.appendChild(p);
+  }
+}
+function makeActionButton(label, onClick) {
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "speak-btn"; btn.textContent = label;
+  btn.onclick = onClick;
+  return btn;
+}
+
 function addMessage(role, text, options = {}) {
   const div = document.createElement("div");
   div.className = "msg " + role;
-  // Блоки кода ```язык ... ``` показываем отдельно с кнопкой копирования.
-  // Весь текст вставляем только через textContent: HTML из ответа не выполняется.
-  const parts = String(text).split(/```([\w+-]*)\n?([\s\S]*?)```/g);
-  for (let i = 0; i < parts.length; i += 3) {
-    if (parts[i]) {
-      const span = document.createElement("span");
-      span.textContent = parts[i];
-      div.appendChild(span);
-    }
-    if (i + 2 < parts.length) addCodeBlock(div, parts[i + 2].replace(/\n$/, ""), parts[i + 1]);
-  }
+  const body = document.createElement("div");
+  body.className = "msg-body";
+  if (role === "assistant") renderMarkdown(body, text);
+  else body.textContent = text;
+  div.appendChild(body);
   let speakButton = null;
-  if (role === "assistant" && voiceSupported) {
+  if (role === "assistant" && !options.noActions) {
     const actions = document.createElement("div");
     actions.className = "msg-actions";
-    speakButton = makeSpeakButton(text);
-    actions.appendChild(speakButton);
+    const copyBtn = makeActionButton("Копировать", async () => {
+      try { await navigator.clipboard.writeText(text); copyBtn.textContent = "Скопировано"; }
+      catch { copyBtn.textContent = "Не удалось"; }
+      setTimeout(() => { copyBtn.textContent = "Копировать"; }, 1600);
+    });
+    actions.appendChild(copyBtn);
+    if (voiceSupported) { speakButton = makeSpeakButton(text); actions.appendChild(speakButton); }
+    if (options.canRegenerate) {
+      actions.appendChild(makeActionButton("Повторить", () => regenerateReply(div)));
+    }
     div.appendChild(actions);
   }
   $("messages").appendChild(div);
   div.scrollIntoView({ behavior: "smooth", block: "end" });
-  // Автоозвучка только для новых ответов, не для истории чата и приветствия.
   if (role === "assistant" && options.autoSpeak && autoVoice) speakText(text, speakButton);
+  return div;
+}
+function showSuggestions() {
+  const box = $("suggestions");
+  if (!box) return;
+  box.innerHTML = "";
+  const examples = [
+    "Расскажи про Mystery World",
+    "Сколько будет (12 + 8) * 3?",
+    "Напиши запрос к API на JavaScript",
+    "Что ты умеешь?",
+  ];
+  for (const example of examples) {
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "suggestion"; btn.textContent = example;
+    btn.onclick = () => { $("message").value = example; $("chat-form").requestSubmit(); };
+    box.appendChild(btn);
+  }
+  box.classList.remove("hidden");
+}
+function hideSuggestions() { $("suggestions")?.classList.add("hidden"); }
+async function streamChat(payload, replaceDiv = null) {
+  hideSuggestions();
+  let div = replaceDiv;
+  if (!div) {
+    div = document.createElement("div");
+    div.className = "msg assistant";
+    $("messages").appendChild(div);
+  }
+  div.innerHTML = "";
+  const thinking = document.createElement("div");
+  thinking.className = "thinking";
+  thinking.textContent = "Tabi думает";
+  div.appendChild(thinking);
+  div.scrollIntoView({ behavior: "smooth", block: "end" });
+  const res = await fetch("/api/chat", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ ...payload, stream: true }),
+  });
+  if (!res.ok || !res.body) {
+    const data = await res.json().catch(() => ({}));
+    div.remove();
+    throw new Error(data.error || "Ошибка запроса");
+  }
+  const newConv = res.headers.get("x-conversation-id");
+  if (newConv) conversationId = newConv;
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "", full = "", lastRender = 0;
+  const body = document.createElement("div");
+  body.className = "msg-body";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+    const lines = buffer.split("\n");
+    buffer = lines.pop() || "";
+    for (const line of lines) {
+      if (!line.trim().startsWith("data:")) continue;
+      let event;
+      try { event = JSON.parse(line.trim().slice(5)); } catch { continue; }
+      if (event.type === "delta") {
+        full += event.text;
+        if (thinking.parentNode) { div.innerHTML = ""; div.appendChild(body); }
+        const now = Date.now();
+        if (now - lastRender > 60) { renderMarkdown(body, full); lastRender = now; div.scrollIntoView({ block: "end" }); }
+      } else if (event.type === "error") {
+        div.remove();
+        throw new Error(event.error || "Ошибка запроса");
+      } else if (event.type === "done") {
+        full = event.reply || full;
+      }
+    }
+  }
+  div.remove();
+  addMessage("assistant", full, { autoSpeak: true, canRegenerate: true });
+  loadConversations();
+}
+async function regenerateReply(div) {
+  if (!conversationId) return;
+  stopSpeech();
+  $("chat-error").textContent = "";
+  try {
+    await streamChat({ regenerate: true, conversation_id: conversationId }, div);
+  } catch (error) {
+    $("chat-error").textContent = error.message;
+  }
 }
 async function loadConversations() {
   const data = await api("/api/conversations");
@@ -320,7 +514,9 @@ async function loadConversations() {
       conversationId = conv.id;
       $("messages").innerHTML = "";
       const history = await api(`/api/conversations/${conv.id}/messages`);
-      for (const m of history.messages) addMessage(m.role, m.body);
+      hideSuggestions();
+      history.messages.forEach((m, i) => addMessage(m.role, m.body,
+        { canRegenerate: m.role === "assistant" && i === history.messages.length - 1 }));
     };
     list.appendChild(li);
   }
@@ -368,7 +564,8 @@ async function showChat(user) {
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
   await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
   if (!$("messages").children.length) {
-    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, помощник Tabigat Studio. Помогаю с программированием и текстами, генерирую картинки, монтирую видео с музыкой и сочиняю музыку кнопками «Видео» и «Музыка». В панели «Голос Tabi» можно выбрать голос и включить автоозвучку.`);
+    addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.0 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
+    showSuggestions();
   }
 }
 function setMode(next) {
@@ -402,7 +599,8 @@ $("new-chat").onclick = () => {
   stopSpeech();
   conversationId = null;
   $("messages").innerHTML = "";
-  addMessage("assistant", "Новый чат. Напиши сообщение.");
+  addMessage("assistant", "Новый чат. Напиши сообщение или выбери пример ниже.", { noActions: true });
+  showSuggestions();
 };
 
 function addMediaMessage(kind, src, caption, ext) {
@@ -431,19 +629,61 @@ function addMediaMessage(kind, src, caption, ext) {
   div.scrollIntoView({ behavior: "smooth", block: "end" });
   if (autoVoice && caption) speakText(caption, speakButton);
 }
+// Собственная процедурная картинка Tabi: рисует сам браузер по описанию,
+// без внешних моделей. Палитра и композиция зависят от слов описания.
 async function requestImage(prompt) {
-  const data = await api("/api/image", { method: "POST", body: JSON.stringify({ prompt }) });
-  return data.image;
+  const rand = seededRandom(hashSeed(prompt));
+  const t = String(prompt).toLowerCase();
+  const palettes = [
+    ["#071126", "#2563eb", "#22d3ee", "#f2f6ff"],
+    ["#160b2e", "#7c3aed", "#ec4899", "#fff7ed"],
+    ["#052e22", "#059669", "#a3e635", "#ecfdf5"],
+    ["#2b1207", "#ea580c", "#facc15", "#fffbeb"],
+  ];
+  let palette = palettes[Math.floor(rand() * palettes.length)];
+  if (/космос|звезд|планет|ноч|лун/.test(t)) palette = palettes[0];
+  if (/лес|природ|эколог|зелен/.test(t)) palette = palettes[2];
+  if (/закат|огон|тепл|солнц/.test(t)) palette = palettes[3];
+  const canvas = document.createElement("canvas");
+  canvas.width = 1024; canvas.height = 1024;
+  const ctx = canvas.getContext("2d");
+  const grad = ctx.createLinearGradient(0, 0, 1024, 1024);
+  grad.addColorStop(0, palette[0]); grad.addColorStop(1, palette[1]);
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 1024, 1024);
+  for (let i = 0; i < 160; i++) {
+    ctx.fillStyle = `rgba(255,255,255,${0.25 + rand() * 0.7})`;
+    ctx.beginPath(); ctx.arc(rand() * 1024, rand() * 700, rand() * 2.4 + 0.4, 0, Math.PI * 2); ctx.fill();
+  }
+  const px = 300 + rand() * 420, py = 280 + rand() * 220, pr = 150 + rand() * 130;
+  const planet = ctx.createRadialGradient(px - pr / 3, py - pr / 3, pr / 8, px, py, pr);
+  planet.addColorStop(0, palette[3]); planet.addColorStop(0.45, palette[2]); planet.addColorStop(1, palette[1]);
+  ctx.fillStyle = planet;
+  ctx.beginPath(); ctx.arc(px, py, pr, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = palette[2]; ctx.lineWidth = 10; ctx.globalAlpha = 0.75;
+  ctx.beginPath(); ctx.ellipse(px, py + pr * 0.18, pr * 1.65, pr * 0.42, -0.32, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+  ctx.fillStyle = "rgba(3,9,24,0.82)";
+  ctx.beginPath();
+  ctx.moveTo(0, 1024);
+  for (let x = 0; x <= 1024; x += 64) ctx.lineTo(x, 800 + Math.sin(x / 140 + rand() * 2) * 70 + rand() * 30);
+  ctx.lineTo(1024, 1024); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = palette[3];
+  ctx.font = "700 44px system-ui, sans-serif";
+  ctx.fillText("Tabi", 48, 960);
+  ctx.font = "28px system-ui, sans-serif";
+  ctx.globalAlpha = 0.85;
+  ctx.fillText(String(prompt).slice(0, 42), 48, 1000);
+  ctx.globalAlpha = 1;
+  return canvas.toDataURL("image/png");
 }
 async function makeImage(prompt) {
   addMessage("user", "Картинка: " + prompt);
-  addMessage("assistant", "Генерирую картинку на бесплатном Workers AI…");
+  addMessage("assistant", "Рисую картинку сам, процедурно в браузере, без внешних моделей…", { noActions: true });
   const src = await requestImage(prompt);
   addMediaMessage("img", src, "Готово. Картинка не сохраняется в истории чата, скачай её, если нужна.");
 }
 // ===== Студия Tabi: генератор музыки и генератор видео в браузере =====
-// В Cloudflare Workers AI бесплатной модели видео или музыки нет (проверено по
-// каталогу аккаунта), поэтому композицию и монтаж честно делает сам браузер:
+// Композицию и монтаж честно делает сам браузер, без внешних моделей:
 // музыка синтезируется по нотам, видео монтируется из сгенерированных кадров
 // с движением камеры, переходами, подписями и этой музыкой.
 function hashSeed(text) {
@@ -807,13 +1047,7 @@ $("chat-form").onsubmit = async (event) => {
   addMessage("user", text);
   $("message").value = "";
   try {
-    const data = await api("/api/chat", {
-      method: "POST",
-      body: JSON.stringify({ message: text, conversation_id: conversationId }),
-    });
-    conversationId = data.conversation_id;
-    addMessage("assistant", data.reply, { autoSpeak: true });
-    loadConversations();
+    await streamChat({ message: text, conversation_id: conversationId });
   } catch (error) {
     $("chat-error").textContent = error.message;
   }
@@ -829,11 +1063,9 @@ $("memory-form").onsubmit = async (event) => {
 (async () => {
   try {
     const health = await api("/api/health");
-    $("status").textContent = health.mode === "workers-ai"
-      ? "Tabi работает бесплатно на Cloudflare Workers AI"
-      : health.mode === "openai-compatible"
-        ? "Tabi подключён к запасной модели"
-        : "Tabi в демо-режиме: Workers AI ещё не подключён";
+    $("status").textContent = health.model_label || "Собственный мозг Tabi 1.0";
+    const modelLabel = $("model-label");
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.0 · без внешних ИИ-моделей";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
