@@ -50,9 +50,33 @@ function timingSafeEqual(a, b) {
 function randomToken() {
   return b64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
+const PAGES_ORIGIN = "https://tabigat-studio.github.io";
+function corsHeaders(request) {
+  if (request.headers.get("origin") !== PAGES_ORIGIN) return {};
+  return {
+    "access-control-allow-origin": PAGES_ORIGIN,
+    "access-control-allow-credentials": "true",
+    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "access-control-allow-headers": "content-type",
+    "access-control-expose-headers": "x-conversation-id",
+    "access-control-max-age": "86400",
+    "vary": "Origin",
+  };
+}
+function withCors(request, response) {
+  const extra = corsHeaders(request);
+  if (!Object.keys(extra).length) return response;
+  const headers = new Headers(response.headers);
+  for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
 function sessionCookie(request, token, maxAgeSeconds) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
-  return `tabigat_session=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSeconds}${secure}`;
+  // С привычного адреса GitHub Pages сессия межсайтовая: только для этого
+  // разрешённого origin нужен SameSite=None; Secure. В остальных случаях Lax.
+  const crossSite = request.headers.get("origin") === PAGES_ORIGIN;
+  const sameSite = crossSite ? "SameSite=None; Secure" : "SameSite=Lax";
+  return `tabigat_session=${token}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAgeSeconds}${secure && !crossSite ? secure : ""}`;
 }
 function readCookie(request, name) {
   const header = request.headers.get("cookie") || "";
@@ -1102,10 +1126,19 @@ async function modelReply(env, history, memories, user, plugins = null) {
 export default {
   async fetch(request, env) {
     try {
-      return await handle(request, env);
+      const url = new URL(request.url);
+      const origin = request.headers.get("origin");
+      if (url.pathname.startsWith("/api/") && origin && origin !== url.origin && origin !== PAGES_ORIGIN) {
+        return err(403, "Этот адрес не разрешён для Tabi API");
+      }
+      if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
+        if (origin !== PAGES_ORIGIN) return err(403, "Этот адрес не разрешён для Tabi API");
+        return withCors(request, new Response(null, { status: 204 }));
+      }
+      return withCors(request, await handle(request, env));
     } catch (error) {
       console.error('tabi_error', String(error?.stack || error));
-      return err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз');
+      return withCors(request, err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз'));
     }
   },
 };
@@ -1149,7 +1182,7 @@ async function handle(request, env) {
         streaming: true,
         video: "browser-cinematic-montage-4k",
         music: "browser-rich-composer",
-        db: Boolean(env.DB),
+        db: Boolean(env.DB), frontend: "https://tabigat-studio.github.io/tabi/", api: "https://tabi.mrmalyuskinyt.workers.dev",
       });
     }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
