@@ -1143,12 +1143,12 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.3",
-        image_model: "procedural-browser-1.3",
-        generators: { images: "own-browser-scenes", video: "own-browser-montage-4k", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-composer", sites: "own-browser-builder", plugins: true, voices: "tabigat-studio-presets" },
+        image_model: "procedural-browser-cinematic-1.3",
+        generators: { images: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer", sites: "own-browser-builder", plugins: true, voices: "tabigat-studio-presets" },
         model_label: MODEL_LABEL,
         streaming: true,
-        video: "browser-montage-4k",
-        music: "browser-composer",
+        video: "browser-cinematic-montage-4k",
+        music: "browser-rich-composer",
         db: Boolean(env.DB),
       });
     }
