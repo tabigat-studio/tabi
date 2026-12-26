@@ -133,16 +133,22 @@
       </div>
       <section class="voice-panel" aria-labelledby="voice-title">
         <div class="voice-panel-head">
-          <div><h3 id="voice-title">Наши голоса Tabigat Studio</h3><p>Фирменные настройки русского голоса устройства: высота, скорость и характер. Это не клонирование настоящего голоса.</p></div>
+          <div><h3 id="voice-title">Совершенно новый голос Tabi</h3><p>Собственный синтезатор речи Tabigat Studio прямо в браузере: русские фонемы, форманты, ритм и интонация, а не голос устройства. Честно: звучит как робот, это не клонирование и не нейросеть, качество ниже голоса устройства.</p></div>
           <button type="button" id="voice-toggle" class="voice-toggle" aria-pressed="false">Автоозвучка: выключена</button>
         </div>
         <div class="voice-controls">
+          <label class="voice-field voice-field-main">Какой голос
+            <select id="voice-engine" aria-label="Выбрать: наш собственный голос или голос устройства">
+              <option value="own" selected>Наш собственный голос Tabi</option>
+              <option value="device">Голос устройства</option>
+            </select>
+          </label>
           <label class="voice-field voice-field-main">Наш голос
             <select id="voice-preset" aria-label="Выбрать фирменный голос Tabigat Studio">
               <option value="malik">Малик молодой</option>
               <option value="tabi" selected>Таби дружелюбный</option>
               <option value="daniel">Даниэль руководитель</option>
-              <option value="custom">Свой вручную</option>
+              <option value="custom">Нейтральный / свой вручную</option>
             </select>
           </label>
           <label class="voice-field voice-field-main">Голос устройства

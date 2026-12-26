@@ -4,18 +4,23 @@ let mode = "login";
 let conversationId = null;
 let me = null;
 
-// Голос Tabi: бесплатный браузерный speechSynthesis, без ключей и без сервера.
-// На iPhone голос выбирается из голосов самого устройства, русский — если есть.
+// Голоса Tabi: совершенно новый собственный синтезатор речи в браузере на Web Audio
+// (русские фонемы, форманты, ритм и интонация) и, по выбору, голос устройства.
+// Собственный голос звучит как робот: это не клонирование и не нейросеть.
 const voiceSupported = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
+const ownVoiceSupported = Boolean(window.AudioContext || window.webkitAudioContext);
+let voiceEngine = "own"; // own — наш синтезатор, device — голос устройства
 let autoVoice = false;
 let selectedVoiceKey = "";
 let voiceRate = 1;
 let voicePreset = "tabi";
 const VOICE_PRESETS = {
-  malik: { label: "Малик молодой", pitch: 1.12, rate: 1.02, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Привет, Даниэль! Это настройка голоса «Малик молодой»: молодой, бодрый и командный." },
-  tabi: { label: "Таби дружелюбный", pitch: 1.18, rate: 0.98, prefer: ["milena","katya","anna","elena","female","жен"], phrase: "Привет! Я Tabi, дружелюбный помощник Tabigat Studio. Так звучит мой фирменный голос." },
-  daniel: { label: "Даниэль руководитель", pitch: 0.88, rate: 0.94, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Говорит настройка «Даниэль руководитель»: спокойно, уверенно и по делу." },
-  custom: { label: "Свой вручную", pitch: 1, rate: 1, prefer: [], phrase: "Привет! Это твой ручной выбор голоса устройства." },
+  // f0 — высота нашего синтезатора в герцах, formant — размер «голосового тракта»,
+  // bright — яркость, energy — бодрость интонации. pitch/prefer нужны голосу устройства.
+  malik: { label: "Малик молодой", f0: 148, formant: 1.06, bright: 1.1, energy: 1.15, pitch: 1.12, rate: 1.02, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Привет, Даниэль! Это наш собственный голос «Малик молодой»: молодой, бодрый и командный." },
+  tabi: { label: "Таби дружелюбный", f0: 178, formant: 1.16, bright: 1.2, energy: 1.05, pitch: 1.18, rate: 0.98, prefer: ["milena","katya","anna","elena","female","жен"], phrase: "Привет! Я Tabi, дружелюбный помощник Tabigat Studio. Так звучит мой совершенно новый собственный голос." },
+  daniel: { label: "Даниэль руководитель", f0: 112, formant: 0.92, bright: 0.9, energy: 0.85, pitch: 0.88, rate: 0.94, prefer: ["yuri","pavel","dmitry","dmitri","male","муж"], phrase: "Говорит наш собственный голос «Даниэль руководитель»: спокойно, уверенно и по делу." },
+  custom: { label: "Свой вручную", f0: 142, formant: 1, bright: 1, energy: 1, pitch: 1, rate: 1, prefer: [], phrase: "Привет! Это ручной выбор голоса." },
 };
 try {
   autoVoice = localStorage.getItem("tabi-auto-voice") === "1";
@@ -24,6 +29,8 @@ try {
   if ([0.8, 0.9, 0.94, 0.98, 1, 1.02, 1.1, 1.25].includes(savedRate)) voiceRate = savedRate;
   const savedPreset = localStorage.getItem("tabi-voice-preset");
   if (savedPreset && VOICE_PRESETS[savedPreset]) voicePreset = savedPreset;
+  const savedEngine = localStorage.getItem("tabi-voice-engine");
+  if (savedEngine === "own" || savedEngine === "device") voiceEngine = savedEngine;
 } catch { /* localStorage может быть недоступен */ }
 let speakingToken = 0;
 let activeSpeakButton = null;
@@ -84,6 +91,7 @@ function friendlyVoiceName(voice) {
 }
 function renderVoiceSettings() {
   const select = $("voice-select");
+  const engineSelect = $("voice-engine");
   const presetSelect = $("voice-preset");
   const rateSelect = $("voice-rate");
   const preview = $("voice-preview");
@@ -91,6 +99,22 @@ function renderVoiceSettings() {
   if (!select || !rateSelect || !preview || !hint) return;
   rateSelect.value = String(voiceRate);
   if (presetSelect) presetSelect.value = voicePreset;
+  if (engineSelect) engineSelect.value = voiceEngine;
+  if (voiceEngine === "own") {
+    // Наш синтезатор не зависит от голосов устройства.
+    select.innerHTML = "";
+    const option = document.createElement("option");
+    option.textContent = "Не нужен: говорит наш синтезатор";
+    select.appendChild(option);
+    select.disabled = true;
+    rateSelect.disabled = false;
+    preview.disabled = !ownVoiceSupported;
+    const presetLabel = VOICE_PRESETS[voicePreset]?.label || "Таби дружелюбный";
+    hint.textContent = ownVoiceSupported
+      ? `Сейчас говорит совершенно новый собственный голос Tabi: «${presetLabel}». Он собирается прямо в браузере из русских фонем и формант на Web Audio, без голоса устройства. Честно: звучит как робот, это не клонирование и не нейросеть, качество ниже голоса устройства.`
+      : "Этот браузер не умеет Web Audio, наш синтезатор недоступен. Выбери голос устройства.";
+    return;
+  }
   if (!voiceSupported) {
     select.innerHTML = "";
     const option = document.createElement("option");
@@ -110,7 +134,7 @@ function renderVoiceSettings() {
     select.appendChild(option);
     select.disabled = true;
     preview.disabled = true;
-    hint.textContent = "Список голосов пока пустой: устройство ещё не отдало его браузеру. Подожди несколько секунд или обнови страницу. На iPhone русские голоса добавляются в Настройки → Универсальный доступ → Устный контент → Голоса.";
+    hint.textContent = "Список голосов устройства пока пустой. Подожди несколько секунд, обнови страницу или выбери выше наш собственный голос Tabi — ему список не нужен.";
     return;
   }
   select.disabled = false;
@@ -128,7 +152,7 @@ function renderVoiceSettings() {
   hint.textContent = (russianCount
     ? `Наш голос: «${presetLabel}». Русских голосов на этом устройстве: ${russianCount}, выбор сохраняется в этом браузере. `
     : `Наш голос: «${presetLabel}», но русского голоса на устройстве не нашлось. На iPhone его можно добавить в Настройки → Универсальный доступ → Устный контент → Голоса. `)
-    + "Честно: это фирменные настройки высоты и скорости голоса устройства, а не клонирование настоящего голоса Малика или Даниэля.";
+    + "Сейчас выбран голос устройства с нашими настройками высоты и скорости. Совершенно новый собственный голос Tabi включается выше, в поле «Какой голос».";
 }
 if (voiceSupported && window.speechSynthesis.addEventListener) {
   // Голоса на многих устройствах появляются не сразу, а чуть позже загрузки.
@@ -174,6 +198,256 @@ function speechChunks(text) {
   if (current) chunks.push(current);
   return chunks;
 }
+// ===== Собственный синтезатор речи Tabi на Web Audio =====
+// Совершенно новый голос, а не голос устройства: текст превращается в русские
+// фонемы, а звук собирается из источника голоса (пила на высоте f0) и формантных
+// фильтров, как в настоящем голосовом тракте. Согласные — шум и взрывы,
+// ритм и интонация задаются по предложениям. Честно: звучит как робот,
+// это не клонирование и не нейросеть, качество ниже голоса устройства.
+let ownCtx = null;
+let ownMaster = null;
+let ownSpeaking = false;
+let ownNoiseBuffer = null;
+
+const OWN_VOWELS = {
+  // Форманты русских гласных F1/F2/F3 в герцах.
+  "а": [730, 1090, 2440], "о": [570, 840, 2410], "у": [300, 940, 2240],
+  "э": [530, 1840, 2480], "и": [270, 2290, 3010], "ы": [350, 1400, 2500],
+};
+const OWN_FRICATIVES = { // центр шума и сила
+  "с": [6500, 0.5], "з": [5500, 0.32], "ш": [3500, 0.55], "ж": [3000, 0.38],
+  "щ": [4500, 0.5], "ф": [5500, 0.4], "в": [4500, 0.22], "х": [1800, 0.4],
+};
+const OWN_STOPS = { "п": 0, "б": 1, "т": 0, "д": 1, "к": 0, "г": 1 }; // 1 — звонкий
+
+function ownNumberWords(text) {
+  const ones = ["ноль","один","два","три","четыре","пять","шесть","семь","восемь","девять"];
+  const teens = ["десять","одиннадцать","двенадцать","тринадцать","четырнадцать","пятнадцать","шестнадцать","семнадцать","восемнадцать","девятнадцать"];
+  const tens = ["","","двадцать","тридцать","сорок","пятьдесят","шестьдесят","семьдесят","восемьдесят","девяносто"];
+  const hundreds = ["","сто","двести","триста","четыреста","пятьсот","шестьсот","семьсот","восемьсот","девятьсот"];
+  return text.replace(/\d+/g, (raw) => {
+    let n = Number(raw);
+    if (!Number.isFinite(n) || n > 999999) return " число ";
+    if (n === 0) return " ноль ";
+    const parts = [];
+    if (n >= 1000) { parts.push("тысяча"); n %= 1000; }
+    if (n >= 100) { parts.push(hundreds[Math.floor(n / 100)]); n %= 100; }
+    if (n >= 20) { parts.push(tens[Math.floor(n / 10)]); n %= 10; }
+    if (n >= 10) parts.push(teens[n - 10]);
+    else if (n > 0) parts.push(ones[n]);
+    return " " + parts.join(" ") + " ";
+  });
+}
+function ownNormalize(text) {
+  let t = " " + String(text).toLowerCase().replace(/ё/g, "е") + " ";
+  const names = [
+    [/tabigat/g, "табигат"], [/tabi/g, "таби"], [/studio/g, "студио"],
+    [/mystery/g, "мистери"], [/world/g, "ворлд"], [/chatgpt/g, "чат джи пи ти"],
+    [/github/g, "гитхаб"], [/cloudflare/g, "клаудфлэр"], [/worker/g, "воркер"],
+    [/youtube/g, "ютуб"], [/google/g, "гугл"], [/iphone/g, "айфон"],
+  ];
+  for (const [re, word] of names) t = t.replace(re, word);
+  const latin = {a:"а",b:"б",c:"к",d:"д",e:"е",f:"ф",g:"г",h:"х",i:"и",j:"дж",k:"к",l:"л",m:"м",n:"н",o:"о",p:"п",q:"к",r:"р",s:"с",t:"т",u:"у",v:"в",w:"в",x:"кс",y:"й",z:"з"};
+  t = t.replace(/[a-z]/g, (ch) => latin[ch] || " ");
+  t = ownNumberWords(t);
+  t = t.replace(/%/g, " процентов ").replace(/\+/g, " плюс ").replace(/=/g, " равно ");
+  return t.replace(/[^а-я0-9\s.,!?…:;—-]/g, " ");
+}
+// Текст -> фонемы: {type:"vowel"|"fric"|"stop"|"nasal"|"liquid"|"glide"|"pause", ch, dur, soft}
+function ownPhonemes(text) {
+  const out = [];
+  const words = ownNormalize(text).split(/(\s+|[.,!?…:;—-]+)/);
+  for (const token of words) {
+    if (!token) continue;
+    if (/^\s+$/.test(token)) { out.push({ type: "pause", dur: 0.055 }); continue; }
+    if (/^[.,!?…:;—-]+$/.test(token)) {
+      const strong = /[.!?…]/.test(token);
+      out.push({ type: "pause", dur: strong ? 0.34 : 0.19, sentence: strong, question: token.includes("?"), exclaim: token.includes("!") });
+      continue;
+    }
+    const word = token;
+    const vowelCount = (word.match(/[аеиоуыэюя]/g) || []).length;
+    let vowelIndex = 0;
+    // Ударение без словаря не знаем: выделяем предпоследний слог, как чаще в русском.
+    const stressAt = Math.max(0, vowelCount - 2);
+    for (let i = 0; i < word.length; i += 1) {
+      const ch = word[i];
+      const prev = word[i - 1] || "";
+      if (ch === "ь" || ch === "ъ") {
+        if (out.length && ch === "ь") out[out.length - 1].soft = true;
+        if (ch === "ъ") out.push({ type: "pause", dur: 0.04 });
+        continue;
+      }
+      if ("еюя".includes(ch)) {
+        const base = { "е": "э", "ю": "у", "я": "а" }[ch];
+        const afterConsonant = prev && !"аеиоуыэюяьъ ".includes(prev);
+        if (afterConsonant) { if (out.length) out[out.length - 1].soft = true; }
+        else out.push({ type: "glide", ch: "й", dur: 0.05 });
+        out.push({ type: "vowel", ch: base, dur: 0.1, soft: afterConsonant, stress: vowelIndex === stressAt });
+        vowelIndex += 1;
+        continue;
+      }
+      if (OWN_VOWELS[ch]) {
+        out.push({ type: "vowel", ch, dur: 0.1, stress: vowelIndex === stressAt });
+        vowelIndex += 1;
+        continue;
+      }
+      if (ch === "й") { out.push({ type: "glide", ch, dur: 0.06 }); continue; }
+      if (ch === "м" || ch === "н") { out.push({ type: "nasal", ch, dur: 0.075 }); continue; }
+      if (ch === "л" || ch === "р") { out.push({ type: "liquid", ch, dur: ch === "р" ? 0.09 : 0.075 }); continue; }
+      if (ch === "ц") { out.push({ type: "stop", ch: "т", dur: 0.07 }); out.push({ type: "fric", ch: "с", dur: 0.09 }); continue; }
+      if (ch === "ч") { out.push({ type: "stop", ch: "т", dur: 0.06, soft: true }); out.push({ type: "fric", ch: "ш", dur: 0.1, soft: true }); continue; }
+      if (OWN_FRICATIVES[ch]) { out.push({ type: "fric", ch, dur: ch === "щ" ? 0.125 : 0.092 }); continue; }
+      if (ch in OWN_STOPS) { out.push({ type: "stop", ch, dur: 0.075 }); continue; }
+    }
+    out.push({ type: "pause", dur: 0.035 });
+  }
+  return out;
+}
+function ownEnsureContext() {
+  if (!ownVoiceSupported) return null;
+  if (!ownCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    ownCtx = new AC();
+    const len = ownCtx.sampleRate;
+    ownNoiseBuffer = ownCtx.createBuffer(1, len, ownCtx.sampleRate);
+    const data = ownNoiseBuffer.getChannelData(0);
+    for (let i = 0; i < len; i += 1) data[i] = Math.random() * 2 - 1;
+  }
+  if (ownCtx.state === "suspended") ownCtx.resume().catch(() => {});
+  return ownCtx;
+}
+function ownStopNodes() {
+  if (ownMaster) {
+    try { ownMaster.gain.cancelScheduledValues(ownCtx.currentTime); ownMaster.disconnect(); } catch { /* уже отключён */ }
+    ownMaster = null;
+  }
+  ownSpeaking = false;
+}
+// Одна фраза нашим синтезатором. Возвращает длительность в секундах.
+function ownSpeakChunk(text, preset, rate) {
+  const ctx = ownEnsureContext();
+  if (!ctx) return 0;
+  const phonemes = ownPhonemes(text);
+  if (!phonemes.length) return 0;
+  const master = ctx.createGain();
+  master.gain.value = 0.9;
+  const comp = ctx.createDynamicsCompressor();
+  master.connect(comp); comp.connect(ctx.destination);
+  ownMaster = master;
+  const speed = Math.max(0.6, Math.min(1.6, rate || 1));
+  const question = /\?\s*$/.test(text.trim());
+  const exclaim = /!\s*$/.test(text.trim());
+  const totalVowels = phonemes.filter((p) => p.type === "vowel").length || 1;
+  let vowelsSeen = 0;
+  let t = ctx.currentTime + 0.06;
+  const startAt = t;
+  let prevFormants = null;
+  const noiseAt = (when, dur, freq, gainValue, q = 1.1) => {
+    const src = ctx.createBufferSource(); src.buffer = ownNoiseBuffer; src.loop = true;
+    const filter = ctx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = freq; filter.Q.value = q;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, when);
+    g.gain.linearRampToValueAtTime(gainValue, when + Math.min(0.025, dur / 3));
+    g.gain.setValueAtTime(gainValue, Math.max(when, when + dur - 0.03));
+    g.gain.linearRampToValueAtTime(0, when + dur);
+    src.connect(filter); filter.connect(g); g.connect(master);
+    src.start(when); src.stop(when + dur + 0.02);
+  };
+  const voicedAt = (when, dur, f0, formants, gainValue, trill = false) => {
+    const osc = ctx.createOscillator(); osc.type = "sawtooth";
+    osc.frequency.setValueAtTime(f0 * 0.97, when);
+    osc.frequency.linearRampToValueAtTime(f0, when + Math.min(0.05, dur / 2));
+    osc.frequency.linearRampToValueAtTime(f0 * 0.94, when + dur);
+    const srcGain = ctx.createGain(); srcGain.gain.value = 1;
+    if (trill) { // «р»: прерывание голоса языком, около 24 раз в секунду
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 24;
+      const lfoGain = ctx.createGain(); lfoGain.gain.value = 0.45;
+      const offset = ctx.createConstantSource(); offset.offset.value = 0.55;
+      lfo.connect(lfoGain); lfoGain.connect(srcGain.gain); offset.connect(srcGain.gain);
+      lfo.start(when); lfo.stop(when + dur + 0.02);
+      offset.start(when); offset.stop(when + dur + 0.02);
+    }
+    osc.connect(srcGain);
+    const gains = [1, 0.55, 0.28];
+    formants.forEach((freq, idx) => {
+      const filter = ctx.createBiquadFilter(); filter.type = "bandpass";
+      filter.Q.value = idx === 0 ? 6 : 9;
+      const target = freq * preset.formant;
+      if (prevFormants && idx < prevFormants.length) {
+        filter.frequency.setValueAtTime(prevFormants[idx] * preset.formant, when);
+        filter.frequency.exponentialRampToValueAtTime(Math.max(60, target), when + Math.min(0.045, dur / 2));
+      } else filter.frequency.value = target;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, when);
+      g.gain.linearRampToValueAtTime(gainValue * gains[idx] * preset.bright, when + Math.min(0.03, dur / 3));
+      g.gain.setValueAtTime(gainValue * gains[idx] * preset.bright, Math.max(when, when + dur - 0.035));
+      g.gain.linearRampToValueAtTime(0, when + dur);
+      srcGain.connect(filter); filter.connect(g); g.connect(master);
+    });
+    osc.start(when); osc.stop(when + dur + 0.02);
+    prevFormants = formants;
+  };
+  for (const p of phonemes) {
+    let dur = p.dur / speed;
+    // Интонация: фраза слегка понижается, вопрос в конце поднимается.
+    const progress = vowelsSeen / totalVowels;
+    let pitchMul = 1.06 - 0.14 * progress;
+    if (question && progress > 0.72) pitchMul += (progress - 0.72) * 1.1 * preset.energy;
+    if (exclaim) pitchMul *= 1.07;
+    if (p.stress) { pitchMul *= 1.08; dur *= 1.22; }
+    const f0 = preset.f0 * pitchMul;
+    if (p.type === "pause") {
+      // Пауза между предложениями не зависит от скорости так сильно.
+      t += p.sentence ? Math.max(dur, 0.22) : dur;
+      continue;
+    }
+    if (p.type === "vowel") {
+      vowelsSeen += 1;
+      const formants = OWN_VOWELS[p.ch];
+      // После мягкого согласного вторая форманта выше: слышится «мягкость».
+      voicedAt(t, dur + 0.025, f0, p.soft ? [formants[0], formants[1] * 1.35, formants[2]] : formants, 0.5);
+    } else if (p.type === "glide") {
+      voicedAt(t, dur + 0.02, f0 * 1.04, [300, 2100, 2900], 0.34);
+    } else if (p.type === "nasal") {
+      voicedAt(t, dur + 0.02, f0, p.ch === "м" ? [280, 950, 2200] : [280, 1400, 2500], 0.4);
+    } else if (p.type === "liquid") {
+      voicedAt(t, dur + 0.02, f0, p.ch === "л" ? [360, 1250, 2600] : [420, 1300, 2500], 0.42, p.ch === "р");
+    } else if (p.type === "fric") {
+      const [freq, strength] = OWN_FRICATIVES[p.ch];
+      noiseAt(t, dur, freq * (p.soft ? 1.18 : 1), strength * 0.55);
+      if ("зжв".includes(p.ch)) voicedAt(t, dur, f0, [420, 1300, 2500], 0.2);
+    } else if (p.type === "stop") {
+      const voiced = OWN_STOPS[p.ch] === 1;
+      const closure = dur * (voiced ? 0.55 : 0.78);
+      if (voiced) voicedAt(t, closure, f0 * 0.85, [240, 800, 2000], 0.22);
+      const burstFreq = "к г".includes(p.ch) ? 1800 : ("т д".includes(p.ch) ? 4200 : 2600);
+      noiseAt(t + closure, Math.max(0.025, dur - closure), burstFreq, voiced ? 0.22 : 0.38, 0.8);
+    }
+    t += dur;
+  }
+  return Math.max(0, t - startAt);
+}
+async function ownSpeakText(clean, token) {
+  const preset = VOICE_PRESETS[voicePreset] || VOICE_PRESETS.tabi;
+  ownSpeaking = true;
+  try {
+    for (const chunk of speechChunks(clean)) {
+      if (token !== speakingToken) return;
+      const seconds = ownSpeakChunk(chunk, preset, voiceRate);
+      if (seconds > 0) await new Promise((resolve) => setTimeout(resolve, seconds * 1000 + 90));
+    }
+  } finally {
+    if (token === speakingToken) { ownSpeaking = false; resetSpeakButton(); }
+  }
+}
+function isSpeakingNow() {
+  return ownSpeaking || (voiceSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending));
+}
+function anyVoiceSupported() {
+  return voiceEngine === "own" ? ownVoiceSupported : voiceSupported;
+}
+
 function resetSpeakButton() {
   if (activeSpeakButton) {
     activeSpeakButton.textContent = activeSpeakButton.dataset.idleLabel || "Озвучить";
@@ -183,16 +457,18 @@ function resetSpeakButton() {
 }
 function stopSpeech() {
   speakingToken += 1;
+  ownStopNodes();
   if (voiceSupported) window.speechSynthesis.cancel();
   resetSpeakButton();
 }
 function speakText(text, button = null) {
-  if (!voiceSupported || !pluginEnabled("voice")) return;
+  if (!anyVoiceSupported() || !pluginEnabled("voice")) return;
   const clean = textForSpeech(text);
   if (!clean) return;
   const token = ++speakingToken;
-  const wasSpeaking = window.speechSynthesis.speaking || window.speechSynthesis.pending;
-  window.speechSynthesis.cancel();
+  const wasSpeaking = isSpeakingNow();
+  ownStopNodes();
+  if (voiceSupported) window.speechSynthesis.cancel();
   resetSpeakButton();
   activeSpeakButton = button;
   if (button) {
@@ -201,6 +477,7 @@ function speakText(text, button = null) {
   }
   const start = () => {
     if (token !== speakingToken) return;
+    if (voiceEngine === "own") { ownSpeakText(clean, token); return; }
     const voice = selectedVoice();
     const chunks = speechChunks(clean);
     chunks.forEach((chunk, index) => {
@@ -224,7 +501,9 @@ function speakText(text, button = null) {
 function primeSpeech() {
   // iPhone разрешает голос после нажатия человека. Тихая фраза при отправке
   // сообщения открывает голос, чтобы ответ потом прочитался сам.
-  if (!voiceSupported || !autoVoice || !pluginEnabled("voice")) return;
+  if (!autoVoice || !pluginEnabled("voice")) return;
+  if (voiceEngine === "own") { ownEnsureContext(); return; }
+  if (!voiceSupported) return;
   try {
     const utterance = new SpeechSynthesisUtterance(" ");
     const voice = selectedVoice();
@@ -237,7 +516,7 @@ function primeSpeech() {
 function renderVoiceToggle() {
   const btn = $("voice-toggle");
   if (!btn) return;
-  if (!voiceSupported) {
+  if (!anyVoiceSupported()) {
     btn.disabled = true;
     btn.textContent = "Автоозвучка недоступна";
     btn.setAttribute("aria-pressed", "false");
@@ -255,7 +534,7 @@ function makeSpeakButton(text) {
   btn.textContent = "Озвучить";
   btn.setAttribute("aria-pressed", "false");
   btn.onclick = () => {
-    if (activeSpeakButton === btn && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+    if (activeSpeakButton === btn && isSpeakingNow()) {
       stopSpeech();
     } else {
       speakText(text, btn);
@@ -271,7 +550,7 @@ const PLUGIN_DEFS = [
   ["images", "Картинки", "Собственные кинематографичные сцены: глубина, свет, туман и детали"],
   ["video", "Видео", "Кинематографичный монтаж до 4K: параллакс, плавная камера, туман, зерно и музыка"],
   ["music", "Музыка", "Богатая композиция: куплет, припев, контрмелодия, реверб и ритм"],
-  ["voice", "Голос", "Выбор голоса устройства и автоозвучка"],
+  ["voice", "Голос", "Совершенно новый собственный синтезатор Tabi или голос устройства, автоозвучка"],
   ["memory", "Память", "Личные записи аккаунта и обучение через «Запомни»"],
   ["sites", "Сайты и приложения", "Конструктор HTML/CSS/JS с предпросмотром"],
   ["math", "Математика", "Расчёты, проценты, уравнения и логика"],
@@ -624,7 +903,7 @@ function addMessage(role, text, options = {}) {
       setTimeout(() => { copyBtn.textContent = "Копировать"; }, 1600);
     });
     actions.appendChild(copyBtn);
-    if (voiceSupported) { speakButton = makeSpeakButton(text); actions.appendChild(speakButton); }
+    if (ownVoiceSupported || voiceSupported) { speakButton = makeSpeakButton(text); actions.appendChild(speakButton); }
     if (options.canRegenerate) {
       actions.appendChild(makeActionButton("Повторить", () => regenerateReply(div)));
     }
@@ -840,7 +1119,7 @@ function addMediaMessage(kind, src, caption, ext) {
   download.textContent = kind === "video" ? "Скачать видео" : kind === "audio" ? "Скачать музыку" : "Скачать картинку";
   div.append(media, text, download);
   let speakButton = null;
-  if (voiceSupported && caption && pluginEnabled("voice")) {
+  if ((ownVoiceSupported || voiceSupported) && caption && pluginEnabled("voice")) {
     const actions = document.createElement("div");
     actions.className = "msg-actions";
     speakButton = makeSpeakButton(caption);
@@ -1970,13 +2249,22 @@ renderPlugins();
 // На iPhone список голосов иногда приходит с задержкой без события voiceschanged.
 setTimeout(renderVoiceSettings, 600);
 setTimeout(renderVoiceSettings, 1800);
+$("voice-engine").onchange = (event) => {
+  stopSpeech();
+  voiceEngine = event.target.value === "device" ? "device" : "own";
+  try { localStorage.setItem("tabi-voice-engine", voiceEngine); } catch { /* выбор просто не сохранится */ }
+  renderVoiceSettings();
+  renderVoiceToggle();
+};
 $("voice-preset").onchange = (event) => {
   voicePreset = VOICE_PRESETS[event.target.value] ? event.target.value : "tabi";
   const preset = VOICE_PRESETS[voicePreset];
   if (voicePreset !== "custom") {
     voiceRate = preset.rate;
-    const voice = selectedVoice();
-    if (voice) selectedVoiceKey = voiceKey(voice);
+    if (voiceEngine === "device") {
+      const voice = selectedVoice();
+      if (voice) selectedVoiceKey = voiceKey(voice);
+    }
     try {
       localStorage.setItem("tabi-voice-preset", voicePreset);
       localStorage.setItem("tabi-voice-rate", String(voiceRate));
@@ -1995,7 +2283,7 @@ $("voice-select").onchange = (event) => {
   renderVoiceSettings();
 };
 $("voice-rate").onchange = (event) => {
-  voicePreset = "custom";
+  if (voiceEngine === "device") voicePreset = "custom";
   try { localStorage.setItem("tabi-voice-preset", voicePreset); } catch { /* выбор просто не сохранится */ }
   voiceRate = Number(event.target.value) || 1;
   try { localStorage.setItem("tabi-voice-rate", String(voiceRate)); } catch { /* выбор просто не сохранится */ }
@@ -2003,7 +2291,7 @@ $("voice-rate").onchange = (event) => {
 $("voice-preview").dataset.idleLabel = "Послушать";
 $("voice-preview").onclick = (event) => {
   const btn = event.currentTarget;
-  if (activeSpeakButton === btn && voiceSupported && (window.speechSynthesis.speaking || window.speechSynthesis.pending)) {
+  if (activeSpeakButton === btn && isSpeakingNow()) {
     stopSpeech();
   } else {
     speakText(VOICE_PRESETS[voicePreset]?.phrase || VOICE_PRESETS.tabi.phrase, btn);
@@ -2011,7 +2299,7 @@ $("voice-preview").onclick = (event) => {
 };
 $("voice-toggle").onclick = () => {
   if (!pluginEnabled("voice")) { requirePlugin("voice"); return; }
-  if (!voiceSupported) return;
+  if (!anyVoiceSupported()) return;
   autoVoice = !autoVoice;
   try { localStorage.setItem("tabi-auto-voice", autoVoice ? "1" : "0"); } catch { /* выбор просто не сохранится */ }
   renderVoiceToggle();
