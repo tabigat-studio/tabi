@@ -1,6 +1,6 @@
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
-// Основной путь — бесплатный Cloudflare Workers AI через привязку env.AI, без ключа.
-// OpenAI-совместимый API оставлен запасным и требует секрет MODEL_API_KEY.
+// Собственный мозг Tabi 1.0 в этом коде: без внешних ИИ-моделей для текста,
+// картинок, музыки и видео. Картинки, музыка и видео генерируются в браузере.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -90,126 +90,240 @@ async function audit(env, actorId, action, target) {
   } catch { /* аудит не должен ломать основной запрос */ }
 }
 
-const DEFAULT_WORKERS_AI_MODEL = "@cf/meta/llama-3.1-8b-instruct-fp8-fast";
-
-function systemPrompt(memories) {
-  return "Ты — Tabi, помощник Tabigat Studio. Отвечай по-русски, честно, тепло и по делу. " +
-    "Не выдумывай факты: если чего-то не знаешь, прямо скажи об этом. " +
-    "Не утверждай, что ты Claude, ChatGPT или человек. Ты работаешь на открытой модели Cloudflare Workers AI. " +
-    "Ты умеешь генерировать картинки через кнопку «Картинка» или команду /image и монтировать видео из сгенерированных сцен с движением камеры, переходами, подписями и музыкой через кнопку «Видео» или команду /video и сочинять музыку с мелодией, аккордами, басом и ритмом через кнопку «Музыка» или команду /music. Честно объясняй, что бесплатной ИИ-модели видео и музыки в Cloudflare нет: музыку синтезирует браузер, а видео монтируется из кадров, это не нейросетевое видео. " +
-    "Честно уточняй, что видео собирается из кадров с движением камеры, а не полноценной видеомоделью, пока она не подключена. " +
-    "Ты сильный помощник в программировании: помогай с HTML, CSS, JavaScript, Cloudflare Workers, D1, GitHub, отладкой, архитектурой и безопасностью. " +
-    "Сначала надёжность, потом масштабирование. Открыто указывай на ошибки и риски, не соглашайся автоматически. " +
-    "Код давай в блоках Markdown с указанием языка, готовый к копированию, с коротким объяснением, что он делает и как проверить. " +
-    "Не проси пароли, ключи и коды в чат и не вставляй секреты в код." +
-    (memories.length ? "\nПамять о пользователе:\n" + memories.map((m) => "- " + m.body).join("\n") : "");
-}
-function chatMessages(history, memories) {
-  return [
-    { role: "system", content: systemPrompt(memories) },
-    ...history.map((m) => ({ role: m.role, content: m.body })),
-  ];
-}
-function maxOutputTokens(env) {
-  return Math.min(1024, Math.max(64, parseInt(env.MAX_OUTPUT_TOKENS || "512", 10) || 512));
-}
+// ===== Собственный мозг Tabi 1.0 =====
+// Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
+// математика, логика и шаблоны программирования живут прямо в этом коде.
+// Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
+const MODEL_LABEL = "Собственный мозг Tabi 1.0 · без внешних ИИ-моделей";
 class ModelError extends Error {
-  constructor(status, message) {
-    super(message);
-    this.status = status;
+  constructor(status, message) { super(message); this.status = status; }
+}
+const norm = (t) => String(t || "").toLowerCase().replace(/ё/g, "е").replace(/\s+/g, " ").trim();
+const has = (t, ...words) => words.some((w) => t.includes(w));
+
+const KNOWLEDGE = [
+  { keys: ["tabigat studio", "табигат студио", "студи"], title: "Tabigat Studio",
+    text: "**Tabigat Studio** — студия Даниэля. Главный проект — игра **Mystery World / MAPRAVIA**, рядом развиваются **PULSO** и я, **Tabi**.\n\nПринцип студии: сначала надёжность и безопасность, потом масштабирование. Сайт студии: https://tabigat-studio.github.io/" },
+  { keys: ["mystery world", "mapravia", "мистери ворлд", "игра про стран", "географическ"], title: "Mystery World",
+    text: "**Mystery World / MAPRAVIA** — географическая игра Tabigat Studio: страны, флаги, столицы, карты, факты и музыка. Игра создана 27.11.2026, живая версия: https://tabigat-studio.github.io/mystery-world/\n\nСейчас курс студии — стабилизация: исправлять ошибки и полировать существующее, новые функции добавлять аккуратно по одной." },
+  { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
+    text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
+  { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.0 прямо в коде: без чужих моделей для текста.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- рисовать процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить выбранным голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+  { keys: ["малик", "malik"], title: "Малик",
+    text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
+  { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
+    text: "**Даниэль** — создатель и главный руководитель Tabigat Studio, живёт в Баварии. Он ведёт Mystery World, PULSO и меня, Tabi." },
+  { keys: ["cloudflare", "воркер", "worker", "d1"], title: "Cloudflare",
+    text: "**Cloudflare Workers** — серверный код без своего сервера: Worker отвечает на запросы, **D1** — база данных SQLite в Cloudflare, секреты хранятся в Cloudflare Secrets, а не в коде.\n\nЯ сам живу так: Worker `tabi`, база `tabigat-ai-db`, статика из папки `public/`." },
+  { keys: ["github", "гитхаб", "репозитор"], title: "GitHub",
+    text: "**GitHub** — хранение кода и совместная работа: репозитории, коммиты, ветки и Pull Request. Код Tabi лежит в репозитории `tabigat-studio/tabi`, игра — в `tabigat-studio/mystery-world`." },
+  { keys: ["безопасност", "парол", "хэш", "хеш"], title: "Безопасность",
+    text: "Главное про пароли: **никогда не хранить открытым текстом**. Хранят только необратимый хэш с солью, например PBKDF2 или bcrypt.\n\n```javascript\n// Проверка пароля: сравниваем хэши, а не сами пароли\nconst ok = timingSafeEqual(await hashPassword(password, user.salt), user.password_hash);\n```\n\nСекреты и ключи — только в защищённом хранилище, не в коде и не в чате." },
+];
+
+const CODE_TEMPLATES = [
+  { keys: ["fetch", "запрос к api", "получить данные", "http запрос"], title: "Запрос к API на JavaScript",
+    text: "Вот надёжный шаблон запроса с обработкой ошибок:\n\n```javascript\nasync function getJson(url) {\n  const res = await fetch(url);\n  if (!res.ok) throw new Error(`Ошибка ${res.status}`);\n  return res.json();\n}\n\nconst data = await getJson('/api/health');\nconsole.log(data);\n```\n\nПроверь: адрес правильный, сервер отвечает, а ошибку видно в консоли, а не молча." },
+  { keys: ["worker", "воркер", "cloudflare worker"], title: "Cloudflare Worker",
+    text: "Минимальный Worker с JSON-ответом и обработкой ошибок:\n\n```javascript\nexport default {\n  async fetch(request, env) {\n    try {\n      const url = new URL(request.url);\n      if (url.pathname === '/api/health') {\n        return Response.json({ ok: true });\n      }\n      return new Response('Не найдено', { status: 404 });\n    } catch (error) {\n      return Response.json({ ok: false, error: 'Внутренняя ошибка' }, { status: 500 });\n    }\n  },\n};\n```\n\nСекреты бери из `env`, никогда не пиши ключи прямо в код." },
+  { keys: ["d1", "база данных", "sql", "запрос в базу"], title: "Запрос в D1",
+    text: "Запрос в D1 всегда с параметрами `?`, без склейки строк — так нет SQL-инъекций:\n\n```javascript\nconst user = await env.DB.prepare(\n  'SELECT id, email, role FROM users WHERE email = ?'\n).bind(email).first();\n```\n\nДля списков используй `.all()`, для записи — `.run()`." },
+  { keys: ["по центру", "центрир", "flex", "grid"], title: "Центрирование в CSS",
+    text: "Самый простой способ выровнять блок по центру:\n\n```css\n.center {\n  display: grid;\n  place-items: center;\n  min-height: 100vh;\n}\n```\n\nДля ряда элементов удобен `display: flex; gap: 12px; align-items: center;`." },
+  { keys: ["html", "страниц", "сайт"], title: "Страница HTML",
+    text: "Каркас страницы с русской кодировкой и мобильной вёрсткой:\n\n```html\n<!doctype html>\n<html lang=\"ru\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<title>Моя страница</title>\n<link rel=\"stylesheet\" href=\"/style.css\">\n</head>\n<body>\n  <main><h1>Привет!</h1></main>\n  <script src=\"/app.js\"></script>\n</body>\n</html>\n```\n\nВажно: `charset=utf-8` и правильный тип файла на сервере, иначе будет битая кодировка." },
+  { keys: ["кнопк", "клик", "событи"], title: "Кнопка в JavaScript",
+    text: "Обработчик клика:\n\n```javascript\ndocument.querySelector('#my-button').addEventListener('click', () => {\n  console.log('Нажали!');\n});\n```\n\nПроверь, что у кнопки есть `id=\"my-button\"`, а скрипт подключён после неё или с `defer`." },
+  { keys: ["localstorage", "сохранить в браузере", "локальное хранилище"], title: "localStorage",
+    text: "Сохранение настроек в браузере:\n\n```javascript\nlocalStorage.setItem('tabi-voice', voiceKey);\nconst saved = localStorage.getItem('tabi-voice');\n```\n\nПароли и секреты в `localStorage` хранить нельзя, только настройки интерфейса." },
+  { keys: ["debounce", "задержка ввода", "поиск при вводе"], title: "Debounce",
+    text: "Задержка, чтобы не дёргать сервер на каждую букву:\n\n```javascript\nfunction debounce(fn, ms = 300) {\n  let timer;\n  return (...args) => {\n    clearTimeout(timer);\n    timer = setTimeout(() => fn(...args), ms);\n  };\n}\n```" },
+];
+
+// Безопасный калькулятор: свой разбор выражения, без eval.
+function evalMath(expr) {
+  const tokens = expr.replace(/,/g, ".").match(/\d+(?:\.\d+)?|[+\-*/()^%]/g);
+  if (!tokens || tokens.join("").replace(/\s/g, "") !== expr.replace(/[\s,]/g, "").replace(/\./g, ".")) {
+    // мягкая проверка: все символы должны быть числами и знаками
+    if (/[^0-9+\-*/().,%\s^]/.test(expr)) return null;
   }
+  let pos = 0;
+  const peek = () => tokens[pos];
+  function parseExpr() {
+    let v = parseTerm();
+    while (peek() === "+" || peek() === "-") { const op = tokens[pos++]; const r = parseTerm(); v = op === "+" ? v + r : v - r; }
+    return v;
+  }
+  function parseTerm() {
+    let v = parseFactor();
+    while (peek() === "*" || peek() === "/" || peek() === "%") {
+      const op = tokens[pos++]; const r = parseFactor();
+      if ((op === "/" || op === "%") && r === 0) throw new Error("div0");
+      v = op === "*" ? v * r : op === "/" ? v / r : v % r;
+    }
+    return v;
+  }
+  function parseFactor() {
+    let v = parseAtom();
+    while (peek() === "^") { pos++; v = Math.pow(v, parseAtom()); }
+    return v;
+  }
+  function parseAtom() {
+    const t = tokens[pos++];
+    if (t === "(") { const v = parseExpr(); if (tokens[pos++] !== ")") throw new Error("paren"); return v; }
+    if (t === "-") return -parseAtom();
+    if (t === "+") return parseAtom();
+    const n = Number(t);
+    if (!Number.isFinite(n)) throw new Error("num");
+    return n;
+  }
+  const value = parseExpr();
+  if (pos !== tokens.length || !Number.isFinite(value)) return null;
+  return Math.round(value * 1e10) / 1e10;
 }
-function isWorkersAiQuotaError(error) {
-  const text = String(error?.message || error || "").toLowerCase();
-  return text.includes("3036") || text.includes("daily free allocation") ||
-    text.includes("used up your daily") || text.includes("account limited");
-}
-async function workersAiReply(env, history, memories) {
-  const model = env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL;
-  const result = await env.AI.run(model, {
-    messages: chatMessages(history, memories),
-    max_tokens: maxOutputTokens(env),
-    temperature: 0.7,
-  });
-  // У разных моделей Workers AI форма ответа отличается: response или choices.
-  const text = result?.response || result?.choices?.[0]?.message?.content || result?.result?.response;
-  if (!text) throw new Error("workers_ai_empty");
-  return { mode: "workers-ai", model, text: String(text).trim() };
-}
-async function openAiCompatibleReply(env, history, memories) {
-  const res = await fetch(env.MODEL_API_URL || "https://api.openai.com/v1/chat/completions", {
-    method: "POST",
-    headers: { "content-type": "application/json", authorization: `Bearer ${env.MODEL_API_KEY}` },
-    body: JSON.stringify({
-      model: env.MODEL_NAME,
-      messages: chatMessages(history, memories),
-      max_tokens: maxOutputTokens(env),
-    }),
-  });
-  if (!res.ok) throw new Error("model_http_" + res.status);
-  const data = await res.json();
-  const text = data?.choices?.[0]?.message?.content;
-  if (!text) throw new Error("model_empty");
-  return { mode: "openai-compatible", model: env.MODEL_NAME, text };
-}
-async function modelReply(env, history, memories) {
-  const hasFallback = Boolean(env.MODEL_API_KEY && env.MODEL_NAME);
-  if (env.AI) {
+function mathAnswer(text, t) {
+  const percent = t.match(/(\d+(?:[.,]\d+)?)\s*%\s*(?:от|из)\s*(\d+(?:[.,]\d+)?)/);
+  if (percent) {
+    const p = Number(percent[1].replace(",", ".")), base = Number(percent[2].replace(",", "."));
+    return `**${p}% от ${base} = ${Math.round(base * p) / 100}**\n\nСчитаю так: ${base} × ${p} ÷ 100.`;
+  }
+  const m = text.match(/[-+(\d][\d\s.,+\-*/()^%]*\d[)\s]*/);
+  if (m && /[+\-*/^%]/.test(m[0]) && has(t, "сколько", "посчитай", "вычисли", "равно", "=", "реши") || /^[\d\s.,+\-*/()^%]+$/.test(text.trim())) {
     try {
-      return await workersAiReply(env, history, memories);
-    } catch (error) {
-      if (hasFallback) return openAiCompatibleReply(env, history, memories);
-      if (isWorkersAiQuotaError(error)) {
-        throw new ModelError(429,
-          "Бесплатный дневной лимит Tabi на сегодня закончился. " +
-          "Твоё сообщение сохранено. Лимит Cloudflare обновится в 00:00 UTC, попробуй после этого.");
+      const expr = (m ? m[0] : text).trim();
+      const value = evalMath(expr);
+      if (value !== null) return `**${expr.replace(/\s+/g, " ")} = ${value}**`;
+    } catch (e) {
+      if (String(e.message) === "div0") return "На ноль делить нельзя, тут честный ответ: **не определено**.";
+    }
+  }
+  return null;
+}
+function debugAnswer(text, t) {
+  if (!has(t, "ошибк", "не работает", "баг", "исправь", "почему не")) return null;
+  const tips = [];
+  if (/await/.test(text) && !/async/.test(text)) tips.push("Есть `await`, но не видно `async` у функции — это частая причина ошибки.");
+  const open = (text.match(/\{/g) || []).length, close = (text.match(/\}/g) || []).length;
+  if (open !== close) tips.push(`Скобки не сходятся: открывающих \`{\` — ${open}, закрывающих \`}\` — ${close}.`);
+  const po = (text.match(/\(/g) || []).length, pc = (text.match(/\)/g) || []).length;
+  if (po !== pc) tips.push(`Круглые скобки не сходятся: \`(\` — ${po}, \`)\` — ${pc}.`);
+  if (/undefined/.test(t)) tips.push("`undefined` значит: переменная или свойство не существует. Проверь имя, откуда приходит значение, и не читаешь ли ты его до загрузки данных.");
+  if (/null/.test(t)) tips.push("`null` значит: элемент или значение не найдены. Для DOM проверь `id` и что скрипт выполняется после разметки.");
+  if (/404/.test(t)) tips.push("`404` — адрес не найден. Проверь путь, имя файла и регистр букв.");
+  if (/cors/i.test(t)) tips.push("CORS — браузер блокирует запрос к другому домену. Сервер должен разрешить твой домен в заголовках, обходить это на клиенте нельзя.");
+  if (!tips.length) tips.push("Пришли сам код и точный текст ошибки из консоли — по ним я проверю скобки, `await`, имена переменных и адреса запросов.");
+  return "## Что я нашёл\n\n" + tips.map((x) => "- " + x).join("\n") +
+    "\n\n> Сначала воспроизведи ошибку, потом исправляй одну причину за раз и проверяй снова.";
+}
+function summarizeAnswer(text, t) {
+  if (!has(t, "сократи", "кратко перескажи", "сделай кратко", "главная мысль")) return null;
+  const body = text.replace(/^(сократи|кратко перескажи|сделай кратко|главная мысль)[:\s]*/i, "").trim();
+  if (body.length < 120) return "Пришли текст подлиннее после слова «сократи:», и я выделю главное своими предложениями.";
+  const sentences = body.split(/(?<=[.!?])\s+/).filter((s) => s.length > 25);
+  const picked = sentences.slice(0, 3);
+  return "## Кратко\n\n" + picked.map((s) => "- " + s.trim()).join("\n") +
+    "\n\nЭто выделение главных предложений из твоего текста, а не пересказ внешней моделью.";
+}
+function planAnswer(t) {
+  if (!has(t, "план", "как сделать", "с чего начать", "архитектур", "проверь решение", "риск")) return null;
+  return "## План по надёжности\n\n" +
+    "1. **Сначала маленькая рабочая версия** — один главный сценарий от начала до конца.\n" +
+    "2. **Данные и безопасность** — где хранятся, кто имеет доступ, секреты только в защищённом хранилище.\n" +
+    "3. **Проверка на настоящем устройстве** — не только эмуляция, особенно телефон.\n" +
+    "4. **Ошибки честно** — понятные сообщения пользователю, а не молчание и не сырой код.\n" +
+    "5. **Потом масштабирование** — новые функции по одной, с проверкой после каждой.\n\n" +
+    "Расскажи, что именно строишь, и я разложу этот план под твою задачу.";
+}
+function brainReply(history, memories, user) {
+  const last = [...history].reverse().find((m) => m.role === "user");
+  const text = String(last?.body || "").trim();
+  const t = norm(text);
+  const name = user?.display_name ? `, ${user.display_name}` : "";
+  const memoryText = memories.map((m) => m.body);
+
+  if (/^(привет|здравствуй|добрый|хай|салют)/.test(t)) {
+    return `Привет${name}! Я Tabi, собственный ИИ Tabigat Studio. Спроси про проекты студии, попроси посчитать, помочь с кодом, картинкой, музыкой или видео.`;
+  }
+  if (has(t, "спасибо", "благодар")) return `Пожалуйста${name}! Обращайся, я на связи.`;
+  if (has(t, "пока", "до свидания", "спокойной ночи")) return `Пока${name}! Буду здесь, когда вернёшься.`;
+  if (has(t, "как дела", "как ты")) return "У меня всё работает: свой мозг на месте, память и чаты в порядке. А у тебя как дела?";
+  if (has(t, "что ты умеешь", "твои возможности", "помощь", "команды")) {
+    return "## Что я умею\n\n| Возможность | Как попросить |\n|---|---|\n| Ответы о студии и проектах | «Расскажи про Mystery World» |\n| Математика | «Сколько будет (12 + 8) * 3?» |\n| Код | «Напиши запрос к API» |\n| Поиск ошибки | «Найди ошибку: …» и код |\n| Память | «Запомни, что …» |\n| Картинка | кнопка «Картинка» или `/image …` |\n| Музыка | кнопка «Музыка» или `/music …` |\n| Видео | кнопка «Видео» или `/video …` |\n| Голос | панель «Голос Tabi» |\n\nЧего не знаю, честно скажу и предложу, как проверить.";
+  }
+  if (/^(запомни|поправка)/.test(t)) {
+    return "Запомнил и сохранил только в твою личную память. Спроси «Что ты помнишь?», чтобы проверить.";
+  }
+  if (has(t, "что ты помнишь", "моя память", "что запомнил")) {
+    return memoryText.length
+      ? "## Твоя память у меня\n\n" + memoryText.map((m) => "- " + m).join("\n")
+      : "Пока в твоей памяти пусто. Напиши «Запомни, что …», и я сохраню это только в твоём аккаунте.";
+  }
+  if (has(t, "который час", "какое время", "какой сегодня день", "какая дата")) {
+    const now = new Date();
+    return `Сейчас по серверному времени UTC: **${now.toISOString().slice(0, 16).replace("T", " ")}**. Твоё местное время смотри на телефоне, я не знаю твой часовой пояс из чата.`;
+  }
+  const math = mathAnswer(text, t);
+  if (math) return math;
+  const debug = debugAnswer(text, t);
+  if (debug && (text.includes("```") || has(t, "undefined", "null", "404", "cors") || text.length > 80)) return debug;
+  const summary = summarizeAnswer(text, t);
+  if (summary) return summary;
+  // Программирование по собственным шаблонам.
+  if (has(t, "код", "напиши", "как сделать", "пример", "функци", "скрипт", "программ")) {
+    const tpl = CODE_TEMPLATES.find((c) => c.keys.some((k) => t.includes(k)));
+    if (tpl) return `## ${tpl.title}\n\n${tpl.text}`;
+  }
+  const plan = planAnswer(t);
+  if (plan && has(t, "план", "архитектур", "проверь решение", "риск", "с чего начать")) return plan;
+  // База знаний: выбираем запись с наибольшим числом совпадений.
+  let best = null, bestScore = 0;
+  for (const entry of KNOWLEDGE) {
+    const score = entry.keys.reduce((sum, k) => sum + (t.includes(k) ? k.length : 0), 0);
+    if (score > bestScore) { best = entry; bestScore = score; }
+  }
+  if (best && bestScore >= 4) return best.text;
+  // Память пользователя может отвечать на личные вопросы.
+  const memHit = memoryText.find((m) => {
+    const words = norm(m).split(" ").filter((w) => w.length > 3);
+    return words.some((w) => t.includes(w));
+  });
+  if (memHit && has(t, "помнишь", "я говорил", "мой", "моя", "моё", "мое")) {
+    return `По твоей памяти: **${memHit}**`;
+  }
+  if (has(t, "анекдот", "шутк", "рассмеши")) {
+    return "Почему программист не любит природу? Там слишком много багов. 🐛";
+  }
+  return "Честно: этого мой собственный мозг Tabi 1.0 пока не знает, а выдумывать я не буду.\n\n" +
+    "Я точно умею: проекты Tabigat Studio, математику, помощь с кодом по шаблонам, поиск ошибок в присланном коде, память, картинки, музыку, видео и голос.\n\n" +
+    "> Если это факт обо мне или о тебе, напиши «Запомни, что …» — я сохраню и буду использовать. Если нужен код, напиши, какой именно.";
+}
+// Потоковый вывод собственного ответа по частям, как у больших ассистентов.
+function brainStream(text, onDone) {
+  const encoder = new TextEncoder();
+  const chunks = String(text).match(/[\s\S]{1,60}(?=\s|$)|[\s\S]+/g) || [text];
+  const stream = new ReadableStream({
+    async start(controller) {
+      const send = (obj) => controller.enqueue(encoder.encode(`data: ${JSON.stringify(obj)}\n\n`));
+      try {
+        for (const chunk of chunks) {
+          send({ type: "delta", text: chunk });
+          await new Promise((r) => setTimeout(r, 12));
+        }
+        await onDone(text);
+        send({ type: "done", reply: text, model: "tabi-brain-1.0", model_label: MODEL_LABEL });
+      } catch {
+        send({ type: "error", error: "Не удалось сохранить ответ, попробуй ещё раз." });
       }
-      throw new ModelError(502, "Бесплатная модель Cloudflare сейчас недоступна. Твоё сообщение сохранено, попробуй чуть позже.");
-    }
-  }
-  if (hasFallback) return openAiCompatibleReply(env, history, memories);
-  return {
-    mode: "demo",
-    text: "Я пока в честном демо-режиме: привязка бесплатного Cloudflare Workers AI ещё не доступна этому Worker, " +
-      "поэтому настоящий ответ сгенерировать не могу. Твоё сообщение сохранено в твоём личном чате.",
-  };
+      controller.close();
+    },
+  });
+  return new Response(stream, {
+    headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" },
+  });
 }
-
-
-const DEFAULT_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell";
-async function englishImagePrompt(env, prompt) {
-  // FLUX лучше понимает английский: короткий перевод бесплатной текстовой моделью.
-  try {
-    const result = await env.AI.run(env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL, {
-      messages: [
-        { role: "system", content: "Translate the image description to English and make it a detailed image generation prompt. Reply with the prompt only, no explanations." },
-        { role: "user", content: prompt },
-      ],
-      max_tokens: 160,
-    });
-    const text = result?.response || result?.choices?.[0]?.message?.content;
-    return text ? String(text).trim().slice(0, 1800) : prompt;
-  } catch {
-    return prompt;
-  }
-}
-async function generateImage(env, prompt) {
-  if (!env.AI) throw new ModelError(503, "Workers AI ещё не подключён к этому Worker, картинку сгенерировать не могу.");
-  const model = env.WORKERS_AI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL;
-  try {
-    const result = await env.AI.run(model, {
-      prompt: await englishImagePrompt(env, prompt),
-      steps: 4,
-    });
-    if (!result?.image) throw new Error("image_empty");
-    return { model, image: `data:image/jpeg;charset=utf-8;base64,${result.image}` };
-  } catch (error) {
-    if (error instanceof ModelError) throw error;
-    if (isWorkersAiQuotaError(error)) {
-      throw new ModelError(429, "Бесплатный дневной лимит Tabi на сегодня закончился. Лимит Cloudflare обновится в 00:00 UTC, попробуй после этого.");
-    }
-    throw new ModelError(502, "Генерация картинки сейчас недоступна, попробуй чуть позже.");
-  }
+async function modelReply(env, history, memories, user) {
+  return { mode: "tabi-brain", model: "tabi-brain-1.0", text: brainReply(history, memories, user) };
 }
 
 export default {
@@ -254,9 +368,11 @@ async function handle(request, env) {
     if (path === "/api/health") {
       return json({
         ok: true, service: "tabi",
-        mode: env.AI ? "workers-ai" : env.MODEL_API_KEY && env.MODEL_NAME ? "openai-compatible" : "demo",
-        model: env.AI ? (env.WORKERS_AI_MODEL || DEFAULT_WORKERS_AI_MODEL) : env.MODEL_NAME || null,
-        image_model: env.AI ? (env.WORKERS_AI_IMAGE_MODEL || DEFAULT_IMAGE_MODEL) : null,
+        mode: "tabi-brain",
+        model: "tabi-brain-1.0",
+        image_model: "procedural-browser",
+        model_label: MODEL_LABEL,
+        streaming: true,
         video: env.VIDEO_MODEL ? "model" : "browser-montage",
         music: "browser-composer",
         db: Boolean(env.DB),
@@ -333,9 +449,10 @@ async function handle(request, env) {
       return json({ ok: true, messages: rows.results });
     }
     if (path === "/api/chat" && request.method === "POST") {
-      const text = String(body.message || "").trim();
+      const regenerate = body.regenerate === true;
+      const text = regenerate ? "" : String(body.message || "").trim();
       const maxChars = parseInt(env.MAX_MESSAGE_CHARS || "4000", 10) || 4000;
-      if (!text) return err(400, "Пустое сообщение");
+      if (!text && !regenerate) return err(400, "Пустое сообщение");
       if (text.length > maxChars) return err(400, `Сообщение длиннее ${maxChars} символов`);
       // Владельцу лимита сообщений нет. Обычным пользователям лимит нужен,
       // чтобы общий бесплатный пул Cloudflare не закончился от одного аккаунта.
@@ -348,14 +465,16 @@ async function handle(request, env) {
         if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
         const dailyLimit = parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50;
         const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
+          `SELECT (SELECT COUNT(*) FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now'))
+                + (SELECT COUNT(*) FROM audit_events WHERE actor_user_id = ? AND action = 'chat_regenerate' AND date(created_at) = date('now')) AS n`
+        ).bind(user.id, user.id).first();
         if ((today?.n || 0) >= dailyLimit) {
           return err(429, `Дневной лимит сообщений исчерпан: ${dailyLimit} в сутки. Он нужен, чтобы бесплатного лимита Cloudflare хватило всем. Попробуй завтра после 00:00 UTC.`);
         }
       }
 
       let convId = String(body.conversation_id || "");
+      if (regenerate && !convId) return err(400, "Нет чата для повторной генерации");
       if (convId) {
         const conv = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND user_id = ?")
           .bind(convId, user.id).first();
@@ -365,17 +484,48 @@ async function handle(request, env) {
         await env.DB.prepare("INSERT INTO conversations (id, user_id, title) VALUES (?, ?, ?)")
           .bind(convId, user.id, text.slice(0, 60)).run();
       }
-      await env.DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, body) VALUES (?, ?, ?, 'user', ?)")
-        .bind(uid(), convId, user.id, text).run();
+      if (regenerate) {
+        // Повторная генерация: убираем последний ответ Tabi и отвечаем заново
+        // на последнее сообщение пользователя, не дублируя его.
+        const lastAssistant = await env.DB.prepare(
+          "SELECT id FROM messages WHERE conversation_id = ? AND role = 'assistant' ORDER BY created_at DESC LIMIT 1"
+        ).bind(convId).first();
+        if (lastAssistant) await env.DB.prepare("DELETE FROM messages WHERE id = ?").bind(lastAssistant.id).run();
+        await audit(env, user.id, "chat_regenerate", convId);
+      } else {
+        await env.DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, body) VALUES (?, ?, ?, 'user', ?)")
+          .bind(uid(), convId, user.id, text).run();
+      }
+      // Обучение из памяти и поправок: «Запомни, что …» и «Поправка: …»
+      // сохраняются только в память этого пользователя.
+      if (!regenerate) {
+        const learn = text.match(/^(?:запомни(?:,?\s+что)?|поправка)[:\s]+(.{3,500})$/i);
+        if (learn) {
+          await env.DB.prepare("INSERT INTO memories (id, user_id, body) VALUES (?, ?, ?)")
+            .bind(uid(), user.id, learn[1].trim().slice(0, 500)).run();
+        }
+      }
       const history = (await env.DB.prepare(
         "SELECT role, body FROM messages WHERE conversation_id = ? ORDER BY created_at DESC LIMIT 20"
       ).bind(convId).all()).results.reverse();
       const memories = (await env.DB.prepare(
         "SELECT body FROM memories WHERE user_id = ? ORDER BY created_at DESC LIMIT 20"
       ).bind(user.id).all()).results;
+      if (body.stream === true) {
+        const saveReply = async (replyText) => {
+          await env.DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, body) VALUES (?, ?, ?, 'assistant', ?)")
+            .bind(uid(), convId, user.id, replyText).run();
+          await env.DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(nowIso(), convId).run();
+        };
+        const replyText = brainReply(history, memories, user);
+        const response = brainStream(replyText, saveReply);
+        const headers = new Headers(response.headers);
+        headers.set("x-conversation-id", convId);
+        return new Response(response.body, { status: 200, headers });
+      }
       let reply;
       try {
-        reply = await modelReply(env, history, memories);
+        reply = await modelReply(env, history, memories, user);
       } catch (error) {
         if (error instanceof ModelError) return err(error.status, error.message);
         return err(502, "Модель сейчас недоступна, сообщение сохранено");
@@ -383,31 +533,13 @@ async function handle(request, env) {
       await env.DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, body) VALUES (?, ?, ?, 'assistant', ?)")
         .bind(uid(), convId, user.id, reply.text).run();
       await env.DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(nowIso(), convId).run();
-      return json({ ok: true, conversation_id: convId, mode: reply.mode, reply: reply.text });
+      return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Картинки через бесплатный Workers AI ---
+    // --- Картинки: собственные процедурные, генерируются в браузере ---
     if (path === "/api/image" && request.method === "POST") {
-      const prompt = String(body.prompt || "").trim();
-      if (!prompt) return err(400, "Опиши картинку");
-      if (prompt.length > 2000) return err(400, "Описание картинки длиннее 2000 символов");
-      if (user.role !== "owner") {
-        const dailyImages = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
-        const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'generate_image' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
-        if ((today?.n || 0) >= dailyImages) {
-          return err(429, `Дневной лимит картинок исчерпан: ${dailyImages} в сутки. Попробуй завтра после 00:00 UTC.`);
-        }
-      }
-      try {
-        const generated = await generateImage(env, prompt);
-        await audit(env, user.id, "generate_image", prompt.slice(0, 120));
-        return json({ ok: true, model: generated.model, image: generated.image, prompt });
-      } catch (error) {
-        if (error instanceof ModelError) return err(error.status, error.message);
-        return err(502, "Генерация картинки сейчас недоступна, попробуй чуть позже.");
-      }
+      return json({ ok: true, model: "procedural-browser",
+        note: "Картинку рисует сам браузер Tabi без внешних моделей: кнопка «Картинка» в интерфейсе." });
     }
 
     // --- Личная память ---
