@@ -1299,12 +1299,27 @@ function codeReviewChecklistAnswer(text, t) {
   return "## Чеклист ревью кода\n\n1. **Правильность:** главный сценарий, пустые данные, границы, ошибки сети.\n2. **Безопасность:** чужой доступ, инъекции, секреты, лимиты.\n3. **Надёжность:** повторы, откат, логи без секретов.\n4. **Читаемость:** имена, маленькие функции, честные комментарии.\n5. **Тесты:** что упадёт первым при следующем изменении?\n\nПришли код, и я пройду по пунктам конкретно.";
 }
 
+// Города Баварии в собственной базе: Даниэль поймал, что Tabi не знал Пассау.
+KNOWLEDGE.push(
+  { keys:["пассау","пасау","passau","город трех рек","город трёх рек"], title:"Пассау", text:"**Пассау (Passau)** — город в Баварии на границе с Австрией, его называют **городом трёх рек**: здесь сливаются **Дунай, Инн и Ильц**. В старом городе стоит собор Святого Стефана с одним из самых больших церковных органов мира, а над слиянием рек возвышается крепость Оберхаус (Veste Oberhaus). В Пассау есть университет, а набережные Дуная и Инна — главное место прогулок. Живёт там около пятидесяти тысяч человек." },
+  { keys:["регенсбург","regensburg"], title:"Регенсбург", text:"**Регенсбург (Regensburg)** — старинный город в Баварии на Дунае. Его старый город внесён в список Всемирного наследия ЮНЕСКО: Каменный мост XII века, готический собор Святого Петра и узкие средневековые улицы. Рядом с городом стоит мемориал Валхалла." },
+  { keys:["нюрнберг","nurnberg","nürnberg"], title:"Нюрнберг", text:"**Нюрнберг (Nürnberg)** — большой город в баварской Франконии. Известен императорской крепостью Кайзербург, старым городом, художником Альбрехтом Дюрером и рождественской ярмаркой Christkindlesmarkt. Через город течёт река Пегниц." },
+  { keys:["аугсбург","augsburg"], title:"Аугсбург", text:"**Аугсбург (Augsburg)** — один из старейших городов Германии, основан римлянами ещё до нашей эры. В Баварии он известен банкирской семьёй Фуггеров, ратушей эпохи Возрождения и кварталом Фуггерай — старейшим социальным жильём в мире." },
+  { keys:["вюрцбург","wurzburg","würzburg"], title:"Вюрцбург", text:"**Вюрцбург (Würzburg)** — город в баварской Франконии на реке Майн. Главная достопримечательность — резиденция князей-епископов, объект ЮНЕСКО, а вокруг города виноградники, поэтому Вюрцбург известен вином. Над Майном стоит крепость Мариенберг." },
+  { keys:["бамберг","bamberg"], title:"Бамберг", text:"**Бамберг (Bamberg)** — город в баварской Франконии, старый город целиком в списке ЮНЕСКО. Ратуша стоит прямо на острове посреди реки Регниц, а местное копчёное пиво Rauchbier известно по всей Германии." },
+  { keys:["ингольштадт","ingolstadt"], title:"Ингольштадт", text:"**Ингольштадт (Ingolstadt)** — город в Баварии на Дунае, известный автомобильной промышленностью Audi и старым университетом, где по роману Мэри Шелли учился Виктор Франкенштейн." },
+  { keys:["ландсхут","landshut"], title:"Ландсхут", text:"**Ландсхут (Landshut)** — город в Баварии на реке Изар с высокой церковью Святого Мартина и замком Траусниц. Раз в четыре года там проходит большой исторический праздник «Ландсхутская свадьба»." },
+  { keys:["розенхайм","rosenheim"], title:"Розенхайм", text:"**Розенхайм (Rosenheim)** — город в Верхней Баварии между Мюнхеном и Альпами, у реки Инн и недалеко от озера Кимзее. Это ворота к баварским Альпам и озеру Кимзее с дворцом Херренкимзее." },
+  { keys:["мюнхен","munchen","münchen","munich"], title:"Мюнхен", text:"**Мюнхен (München)** — столица Баварии и третий по величине город Германии. Известен площадью Мариенплац с Новой ратушей, Английским садом, музеями, футбольным клубом «Бавария» и праздником Октоберфест. Через город течёт река Изар, а к югу начинаются Альпы." },
+  { keys:["города баварии","баварские города","какие города в баварии"], title:"Города Баварии", text:"Главные города **Баварии**: **Мюнхен** — столица земли, **Нюрнберг** и **Аугсбург** — крупные исторические города, **Регенсбург** и **Пассау** стоят на Дунае, **Вюрцбург** и **Бамберг** — во Франконии, ещё **Ингольштадт, Ландсхут, Розенхайм и Эрланген**. Спроси про любой из них — расскажу подробнее." },
+);
+
 function brainReply(history, memories, user, plugins = null) {
   const last = [...history].reverse().find((m) => m.role === "user");
   const text = String(last?.body || "").trim();
   const t = norm(text);
   if (has(t,"что ты умеешь","твои возможности") && t.length < 80) {
-    return "## Что я умею в версии 1.5\n\n- Кормёж 1.5: ещё шире знания, математика ожидания и кредитов, дебаты за и против, аналогии, план дня и чеклист ревью кода.\n- Уровень мечты Даниэля «Astra + Fable» в нашем масштабе: сильные тексты, код, рассуждения и аккуратность, честно без равенства большим моделям.\n- Решения и риски: матрица решения, пять «почему», первопринципы, оценка порядка, приоритеты и проверка гипотез.\n- Честная критика идеи, эссе, рассказы, стихи, редактура и метод Фейнмана.\n- Глубже понимаю русский и контекст, исправляю ложные предпосылки и держу тему разговора.\n- Многошаговые рассуждения с проверкой ответа и самопроверкой слабых мест.\n- Длинные тексты: главное, ключевые слова, числа, вопросы и ответы фрагментами из текста.\n- Учёба: объясняю просто, карточки и экзамен из трёх вопросов с оценкой.\n- Программирование как старший разработчик: архитектура, модель угроз, тесты, отладка и ревью.\n- Бизнес Tabigat Studio: юнит-экономика, стратегия, монетизация и анализ конкурентов.\n- Создаю сайты и веб-приложения в предпросмотре со скачиванием файла.\n- Плагины Tabi в настройках: код, картинки, видео, музыка, голос, память, сайты, математика и тексты.\n- Собственные генераторы картинок, видео до 4K и музыки в браузере, честно не нейросетевые.\n\nЯ конкурент ChatGPT в развитии и пока слабее по широте знаний. Вне базы честно скажу и предложу научить через «Запомни».";
+    return "## Что я умею в версии 1.5\n\n- Кормёж 1.5: ещё шире знания, математика ожидания и кредитов, дебаты за и против, аналогии, план дня и чеклист ревью кода.\n- Уровень мечты Даниэля «Astra + Fable» в нашем масштабе: сильные тексты, код, рассуждения и аккуратность, честно без равенства большим моделям.\n- Решения и риски: матрица решения, пять «почему», первопринципы, оценка порядка, приоритеты и проверка гипотез.\n- Честная критика идеи, эссе, рассказы, стихи, редактура и метод Фейнмана.\n- Глубже понимаю русский и контекст, исправляю ложные предпосылки и держу тему разговора.\n- Многошаговые рассуждения с проверкой ответа и самопроверкой слабых мест.\n- Длинные тексты: главное, ключевые слова, числа, вопросы и ответы фрагментами из текста.\n- Учёба: объясняю просто, карточки и экзамен из трёх вопросов с оценкой.\n- Программирование как старший разработчик: архитектура, модель угроз, тесты, отладка и ревью.\n- Бизнес Tabigat Studio: юнит-экономика, стратегия, монетизация и анализ конкурентов.\n- Создаю сайты и веб-приложения в предпросмотре со скачиванием файла.\n- Плагины Tabi в настройках: код, картинки, видео, музыка, голос, память, сайты, математика и тексты.\n- Собственные генераторы картинок, видео до 4K и музыки в браузере, честно не нейросетевые.\n- Знаю города Баварии, включая Пассау — город трёх рек.\n- Если вопроса нет в моей базе, ищу в интернете по открытым источникам (Wikipedia без ключей) и честно подписываю источник; попроси прямо: «Найди в интернете …».\n- Показываю настоящие фото городов из Wikimedia/Wikipedia с подписью источника: нажми «Картинка» и напиши город, например «Пассау», или попроси «Покажи настоящее фото города Пассау». Настоящее фото не выдаю за генерацию.\n\nЯ конкурент ChatGPT в развитии и пока слабее по широте знаний. Если и в интернете не нашлось, честно скажу и предложу научить через «Запомни».";
   }
   const parts = text.split(/\s+(?:и ещё|и еще|а также)\s+|;\s+/i).map((p) => p.trim()).filter((p) => p.length > 8);
   if (parts.length > 1 && parts.length <= 3 && !text.includes("```") && !/^(исправь|сократи|расширь|запомни)/i.test(text)) {
@@ -1365,8 +1380,100 @@ function brainStream(text, onDone) {
     headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-store" },
   });
 }
+
+// ===== Интернет-поиск Tabi: открытые источники без ключей =====
+// По слову Даниэля Tabi берёт информацию и из интернета: если вопроса нет
+// в собственной базе или пользователь прямо просит поискать, Worker ходит
+// в Wikipedia (русская, затем немецкая и английская) по открытому API без
+// ключей. Хост фиксированный, запрос только текстом поиска — чужой адрес
+// подставить нельзя. Ответ честно подписан источником; если источник не
+// ответил или ничего подходящего не нашлось, Tabi не выдумывает.
+const WIKI_LANGS = [
+  { code: "ru", label: "русская Wikipedia" },
+  { code: "de", label: "немецкая Wikipedia" },
+  { code: "en", label: "английская Wikipedia" },
+];
+function webSearchQuery(text) {
+  let q = String(text || "").trim().replace(/[?!.]+$/g, "");
+  for (let i = 0; i < 3; i++) {
+    const before = q;
+    q = q.replace(/^(?:пожалуйста[,\s]+)?(?:найди|поищи|посмотри|проверь|узнай)(?:\s+в\s+интернете|\s+в\s+википедии|\s+в\s+wikipedia)?[,\s:]+/i, "");
+    q = q.replace(/^(?:что такое|кто такой|кто такая|кто такие|расскажи(?:\s+мне)?(?:\s+про|\s+о|\s+об)?|где находится|где расположен[аоы]?|когда был[ао]?|когда жил[ао]?|что значит)[,\s:]+/i, "");
+    if (q === before) break;
+  }
+  q = q.replace(/\s+(?:в интернете|в википедии|в wikipedia)$/i, "").trim();
+  // Служебные слова не должны уводить поиск к случайной статье.
+  const words = q.split(/\s+/).filter((w) => !/^(город|города|такое|такой|такая|это)$/i.test(w));
+  if (words.length) q = words.join(" ");
+  return q.slice(0, 120);
+}
+function wantsWebSearch(t) {
+  return has(t, "в интернете", "найди в интернете", "поищи в интернете", "посмотри в интернете",
+    "в википедии", "в wikipedia", "поищи", "найди информацию", "загугли");
+}
+function isUnknownReply(reply) {
+  return /пока не знает|выдумывать (?:я )?не буду|в моей базе .* пока нет/.test(String(reply || ""));
+}
+async function wikiLookup(query) {
+  const generic = new Set(["город", "города", "такое", "такой", "найди", "поищи", "интернете", "википедии", "расскажи"]);
+  const stems = norm(query).split(/[^a-zа-я0-9]+/i).filter((w) => w.length > 3 && !generic.has(w)).map((w) => w.slice(0, 5));
+  for (const lang of WIKI_LANGS) {
+    const api = `https://${lang.code}.wikipedia.org/w/api.php?action=query&format=json&generator=search`
+      + `&gsrsearch=${encodeURIComponent(query)}&gsrlimit=3&prop=extracts|info`
+      + `&exintro=1&explaintext=1&exsentences=4&inprop=url&origin=*`;
+    let data;
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 6000);
+      const res = await fetch(api, {
+        signal: controller.signal,
+        headers: { "user-agent": "Tabi/1.5 (Tabigat Studio; собственный ИИ, поиск фактов)", accept: "application/json" },
+      });
+      clearTimeout(timer);
+      if (!res.ok) continue;
+      data = await res.json();
+    } catch { continue; }
+    const pages = Object.values(data?.query?.pages || {})
+      .filter((p) => p && typeof p.extract === "string" && p.extract.trim().length > 60)
+      .sort((a, b) => (a.index || 99) - (b.index || 99));
+    for (const page of pages) {
+      const hay = norm(`${page.title} ${page.extract}`);
+      // Защита от случайного результата: хоть одно значимое слово запроса
+      // должно встречаться в заголовке или тексте статьи.
+      if (stems.length && !stems.some((s) => hay.includes(s))) continue;
+      const extract = page.extract.trim().replace(/\s+/g, " ").slice(0, 1100);
+      return { title: page.title, extract, url: page.fullurl || `https://${lang.code}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`, source: lang.label };
+    }
+  }
+  return null;
+}
+async function webSearchAnswer(text) {
+  const query = webSearchQuery(text);
+  if (!query || query.length < 3 || text.includes("```")) return null;
+  const hit = await wikiLookup(query);
+  if (!hit) {
+    return "Честно: поискал в интернете по открытым источникам (Wikipedia), но подходящего ответа не нашёл, а выдумывать не буду.\n\n"
+      + "Попробуй сформулировать короче, например «Что такое Пассау?», или научи меня: «Запомни, что …» — сохраню факт в твою личную память.";
+  }
+  return `## ${hit.title}\n\n${hit.extract}\n\n> Нашёл в интернете, источник: ${hit.source} — ${hit.url}\n> Мозг у меня собственный, а этот факт я взял из открытого источника и честно его подписал.`;
+}
+
 async function modelReply(env, history, memories, user, plugins = null) {
-  return { mode: "tabi-brain", model: "tabi-brain-1.5", text: brainReply(history, memories, user, plugins) };
+  const last = [...history].reverse().find((m) => m.role === "user");
+  const text = String(last?.body || "").trim();
+  const t = norm(text);
+  // Прямая просьба поискать — сразу в интернет, даже если база что-то знает.
+  if (wantsWebSearch(t) && text.length <= 200) {
+    const web = await webSearchAnswer(text);
+    if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
+  }
+  const own = brainReply(history, memories, user, plugins);
+  // Вопроса нет в собственной базе — пробуем открытый интернет, а не сдаёмся.
+  if (isUnknownReply(own) && text.length <= 200 && !/^(запомни|поправка|исправь|сократи|расширь)/.test(t)) {
+    const web = await webSearchAnswer(text);
+    if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
+  }
+  return { mode: "tabi-brain", model: "tabi-brain-1.5", text: own };
 }
 
 export default {
@@ -1414,6 +1521,96 @@ function photoPrompt(raw) {
   return bits.join(", ");
 }
 
+// ===== Настоящие фото городов из открытых источников =====
+// По слову Даниэля Tabi умеет реальные изображения городов: по запросу
+// города показывает настоящее фото из Wikimedia/Wikipedia без ключей и
+// честно подписывает источник. Настоящее фото не выдаётся за генерацию,
+// а генерация FLUX/процедурная — за настоящее фото. Если фото не нашлось,
+// честно говорим и предлагаем генератор, а не подсовываем чужую картинку.
+const KNOWN_CITIES = ["пассау","пасау","passau","мюнхен","munchen","регенсбург","нюрнберг","аугсбург","вюрцбург","бамберг","ингольштадт","ландсхут","розенхайм","берлин","гамбург","кёльн","кельн","франкфурт","штутгарт","дюссельдорф","лейпциг","дрезден","ганновер","бремен","фрайбург","гейдельберг","париж","лондон","рим","мадрид","вена","прага","варшава","киев","москва","санкт-петербург","нью-йорк","токио","стамбул"];
+function cityPhotoQuery(prompt) {
+  const t = norm(prompt);
+  const cat = /(^|\s)(кот|котик|кошка|котёнок|котенок|кто)(\s|$)/.test(" " + t + " ");
+  if (cat) return null;
+  const wantsReal = has(t, "реальн", "настоящ", "reale", "real ", "фото города", "фотографию города", "изображение города", "картинку города", "фото ", "фотографию ");
+  const generate = has(t, "нарисуй", "сгенерируй", "придумай", "фантастическ", "будущего", "мульт");
+  if (generate && !wantsReal) return null;
+  const known = KNOWN_CITIES.find((c) => t.includes(c));
+  const cityWord = has(t, "город", "города", "городе");
+  if (!known && !cityWord && !wantsReal) return null;
+  let q = String(prompt || "").trim();
+  for (let i = 0; i < 3; i++) {
+    const before = q;
+    q = q.replace(/^(?:пожалуйста[,\s]+)?(?:покажи|сделай|дай|найди|пришли|хочу|нужно|надо)[,\s:]+/i, "");
+    q = q.replace(/^(?:реальное|настоящее|reale|real)?\s*(?:фото|фотографию|фотография|изображение|картинку|картинка|image|photo)\s+(?:города\s+|город\s+)?/i, "");
+    q = q.replace(/^(?:города|город|городе)\s+/i, "");
+    if (q === before) break;
+  }
+  q = q.replace(/[?!.]+$/g, "").trim();
+  return q.length >= 3 ? q.slice(0, 80) : (known || null);
+}
+async function cityPhotoLookup(query) {
+  const badTitle = /flag|wappen|coat|logo|map|karte|plan|liniennetz|accident|diagram|seal|emblem/i;
+  const fetchJson = async (url) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: { "user-agent": "Tabi/1.5 (Tabigat Studio; city photos; contact via tabigat-studio.github.io)", accept: "application/json" },
+      });
+      if (!res.ok) return null;
+      return await res.json();
+    } catch { return null; } finally { clearTimeout(timer); }
+  };
+  // 1) Wikimedia Commons: настоящие фотографии, а не флаг из карточки статьи.
+  // Известные города ищем и по латинскому имени: так Commons находит точнее.
+  const latin = { "пассау":"Passau","пасау":"Passau","мюнхен":"Munich","регенсбург":"Regensburg","нюрнберг":"Nuremberg","аугсбург":"Augsburg","вюрцбург":"Wurzburg","бамберг":"Bamberg","ингольштадт":"Ingolstadt","ландсхут":"Landshut","розенхайм":"Rosenheim","берлин":"Berlin","гамбург":"Hamburg","кёльн":"Cologne","кельн":"Cologne","франкфурт":"Frankfurt","штутгарт":"Stuttgart","дюссельдорф":"Dusseldorf","лейпциг":"Leipzig","дрезден":"Dresden","ганновер":"Hanover","бремен":"Bremen","фрайбург":"Freiburg","гейдельберг":"Heidelberg","париж":"Paris","лондон":"London","рим":"Rome","мадрид":"Madrid","вена":"Vienna","прага":"Prague","варшава":"Warsaw","киев":"Kyiv","москва":"Moscow","токио":"Tokyo","стамбул":"Istanbul" }[norm(query)] || query;
+  const commons = await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
+    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
+    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
+  const commons2 = commons?.query?.pages ? commons : await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
+    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
+    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
+  const files = Object.values(commons2?.query?.pages || {})
+    .filter((p) => p?.imageinfo?.[0]?.mime === "image/jpeg" && !badTitle.test(p.title))
+    .sort((a, b) => (a.index || 99) - (b.index || 99));
+  for (const file of files) {
+    const info = file.imageinfo[0];
+    const image = info.thumburl || info.url;
+    if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
+    if ((info.width || 0) < 640) continue;
+    return {
+      title: query, image,
+      source_url: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(file.title)}`,
+      source: "Wikimedia Commons",
+    };
+  }
+  // 2) Запасной путь: главное изображение статьи Wikipedia, но не флаг и не SVG.
+  const stems = [...norm(query).split(/[^a-zа-я0-9]+/i), ...norm(latin).split(/[^a-zа-я0-9]+/i)]
+    .filter((w) => w.length > 3).map((w) => w.slice(0, 5));
+  for (const lang of WIKI_LANGS) {
+    const data = await fetchJson(`https://${lang.code}.wikipedia.org/w/api.php?action=query&format=json&generator=search`
+      + `&gsrsearch=${encodeURIComponent(lang.code === "ru" ? query : latin)}&gsrlimit=3&prop=pageimages|info`
+      + "&piprop=thumbnail|original&pithumbsize=1200&inprop=url&origin=*");
+    const pages = Object.values(data?.query?.pages || {})
+      .filter((p) => p && (p.thumbnail?.source || p.original?.source))
+      .sort((a, b) => (a.index || 99) - (b.index || 99));
+    for (const page of pages) {
+      if (stems.length && !stems.some((st) => norm(page.title).includes(st))) continue;
+      const image = page.thumbnail?.source || page.original?.source;
+      if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
+      if (/\.svg|flag|wappen|coat/i.test(image)) continue;
+      return {
+        title: page.title, image,
+        source_url: page.fullurl || `https://${lang.code}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`,
+        source: `Wikimedia / ${lang.label}`,
+      };
+    }
+  }
+  return null;
+}
+
 async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -1450,6 +1647,8 @@ async function handle(request, env) {
         image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
         generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
+        web_search: "wikipedia-api-no-key", web_sources: ["ru.wikipedia.org", "de.wikipedia.org", "en.wikipedia.org"],
+        city_photos: "wikimedia-wikipedia-real-photos",
         streaming: true,
         video: "browser-cinematic-montage-4k-1.5",
         music: "browser-rich-composer-1.5",
@@ -1598,7 +1797,8 @@ async function handle(request, env) {
             .bind(uid(), convId, user.id, replyText).run();
           await env.DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(nowIso(), convId).run();
         };
-        const replyText = brainReply(history, plugins?.memory === false ? [] : memories, user, plugins);
+        const reply = await modelReply(env, history, plugins?.memory === false ? [] : memories, user, plugins);
+        const replyText = reply.text;
         const response = brainStream(replyText, saveReply);
         const headers = new Headers(response.headers);
         headers.set("x-conversation-id", convId);
@@ -1621,6 +1821,18 @@ async function handle(request, env) {
     if (path === "/api/image" && request.method === "POST") {
       const prompt = String(body.prompt || "").trim().slice(0, 1000);
       if (!prompt) return err(400, "Опиши картинку");
+      // Запрос города: сначала настоящее фото из открытого источника.
+      const cityQuery = cityPhotoQuery(prompt);
+      if (cityQuery) {
+        const photo = await cityPhotoLookup(cityQuery);
+        if (photo) {
+          await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
+          return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
+            image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
+            note: `Настоящее фото города ${photo.title}, источник: ${photo.source}. Это не генерация Tabi и не FLUX.` });
+        }
+        return err(404, `Настоящее фото по запросу «${cityQuery}» в открытых источниках Wikimedia/Wikipedia не нашлось, чужую картинку подсовывать не буду. Могу вместо этого сгенерировать: напиши «нарисуй ${cityQuery}» — сделает внешний FLUX, а если он не ответит, наш процедурный генератор.`);
+      }
       if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
       if (user.role !== "owner") {
         const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
@@ -1643,6 +1855,7 @@ async function handle(request, env) {
         return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
       }
     }
+
 
     // --- Личная память ---
     if (path === "/api/memories" && request.method === "GET") {
