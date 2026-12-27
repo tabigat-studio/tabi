@@ -18,6 +18,12 @@ database_name = "tabigat-ai-db"
 database_id = "3103baf1-982a-48bd-adc7-1b0a5f21c98a"
 migrations_dir = "migrations"
 
+# Изолированная EU-база метаданных собственного Neural Core (пока без обученных весов).
+[[d1_databases]]
+binding = "NEURAL_DB"
+database_name = "tabi-neural-core-dev"
+database_id = "6704c33a-aff4-44dd-9a47-f02733340c9f"
+
 [vars]
 # Почта владельца: аккаунт с этой почтой получит роль owner при регистрации.
 OWNER_EMAIL = "malyuskinyt@gmail.com"
