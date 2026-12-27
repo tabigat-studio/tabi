@@ -119,7 +119,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Tabi 2.0 · собственный мозг и инструменты Tabigat Studio";
+const MODEL_LABEL = "Tabi 2.0 · собственный мозг 1.5 и инструменты Tabigat Studio";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
