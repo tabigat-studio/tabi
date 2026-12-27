@@ -1099,7 +1099,8 @@ async function loadCommunity() {
 async function loadFeedbackQueue() {
   if (me?.role !== "owner") return;
   const category = $("feedback-filter")?.value || "";
-  const data = await api(`/api/admin/feedback?status=pending${category ? `&category=${encodeURIComponent(category)}` : ""}`);
+  const status = $("feedback-queue-status")?.value || "pending";
+  const data = await api(`/api/admin/feedback?status=${encodeURIComponent(status)}${category ? `&category=${encodeURIComponent(category)}` : ""}`);
   const list = $("admin-feedback");
   list.innerHTML = "";
   const labels = { positive: "Хороший отзыв", negative: "Критика", bug: "Ошибка", suggestion: "Предложение", question: "Вопрос", other: "Другое" };
@@ -2798,6 +2799,7 @@ function growMessage() {
 }
 messageBox?.addEventListener("input", growMessage);
 $("feedback-filter")?.addEventListener("change", () => loadFeedbackQueue());
+$("feedback-queue-status")?.addEventListener("change", () => loadFeedbackQueue());
 messageBox?.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && window.innerWidth > 860) {
     event.preventDefault();
