@@ -19,9 +19,9 @@ function categoryFor(value) {
  return "other";
 }
 const blocked=[
- [/сука|блядь|блять|ебать|нахуй|пизд\\w*|мудак|долбоеб|fuck|shit|bitch|asshole/i,"Ненормативная лексика"],
+ [/сука|блядь|блять|ебать|нахуй|пизд\w*|мудак|долбоеб|fuck|shit|bitch|asshole/i,"Ненормативная лексика"],
  [/убью тебя|сдохни|найду тебя и|угрожаю|kill you|death threat/i,"Угрозы и призывы к насилию"],
- [/купить наркотики|казино|заработок без вложений|крипто сигнал|https?:\\/\\/|www\\./i,"Спам или внешняя реклама"],
+ [/купить наркотики|казино|заработок без вложений|крипто сигнал|https?:\/\/|www\./i,"Спам или внешняя реклама"],
  [/nigger|ниггер|чурка|жид|пидор/i,"Оскорбления и разжигание ненависти"]
 ];
 function moderate(value) {
@@ -29,7 +29,7 @@ function moderate(value) {
  if(text.length<5) return {ok:false,reason:"Отзыв слишком короткий"};
  if(text.length>1200) return {ok:false,reason:"Максимум 1200 символов"};
  for(const [re,reason] of blocked) if(re.test(text)) return {ok:false,reason};
- if(/(.)\\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
+ if(/(.)\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
  return {ok:true,reason:null};
 }
 async function stripeRequest(secret,path,params) {
@@ -117,7 +117,7 @@ export async function handlePlatformApi({request,env,user,path,body}) {
   const rows=await env.DB.prepare("SELECT f.id,f.category,f.body,f.status,f.moderation_reason,f.created_at,u.display_name,u.email FROM feedback f JOIN users u ON u.id=f.user_id ORDER BY CASE f.status WHEN 'pending' THEN 0 ELSE 1 END,f.created_at DESC LIMIT 250").all();
   return json({ok:true,feedback:rows.results});
  }
- const fm=path.match(/^\\/api\\/admin\\/feedback\\/([\\w-]+)$/);
+ const fm=path.match(/^\/api\/admin\/feedback\/([\w-]+)$/);
  if(fm&&method==="PATCH"){
   if(!isOwner(user))return fail(403,"Только владелец");
   const status=["approved","rejected","pending"].includes(body.status)?body.status:null;
