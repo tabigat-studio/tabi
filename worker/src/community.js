@@ -18,8 +18,8 @@ export function moderateFeedback(raw) {
   let category = "other";
   if (/(баг|ошибк|вылет|crash|не работает|зависает|сломал)/i.test(t)) category = "bug";
   else if (/(предлагаю|добавьте|добавить|хотелось бы|улучшить|сделайте)/i.test(t)) category = "suggestion";
-  else if (/(спасибо|нравится|отлично|классно|удобно|супер)/i.test(t)) category = "positive";
   else if (/(плохо|разочарован|не нравится|ужасно|недоволен)/i.test(t)) category = "negative";
+  else if (/(спасибо|нравится|отлично|классно|удобно|супер)/i.test(t)) category = "positive";
   else if (/(почему|как |можно ли|вопрос|подскажите)/i.test(t)) category = "question";
   return { message, category, moderation_reason: censored ? "profanity_masked" : "awaiting_owner_review" };
 }
