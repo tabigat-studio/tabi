@@ -1,6 +1,7 @@
 import { FEEDBACK_CATEGORIES, moderateFeedback, safeAnnouncementCategory } from "./community.js";
 import { findBestKnowledgeCard } from "./semantic.js";
 import { PLAN_CATALOG } from "./plans.js";
+import { getNeuralCoreStatus } from "./neural.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
 // Генерация изображений, музыки, видео и речи выполняется собственным кодом Tabi в браузере.
@@ -1764,6 +1765,9 @@ async function handle(request, env) {
     // --- Модерация: только владелец ---
     if (path.startsWith("/api/admin/")) {
       if (user.role !== "owner") return err(403, "Только для владельца");
+      if (path === "/api/admin/neural/status" && request.method === "GET") {
+        return json({ ok: true, neural: await getNeuralCoreStatus(env.NEURAL_DB) });
+      }
       if (path === "/api/admin/feedback" && request.method === "GET") {
         const status = ["pending", "approved", "rejected"].includes(url.searchParams.get("status"))
           ? url.searchParams.get("status") : "pending";
