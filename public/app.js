@@ -2702,6 +2702,8 @@ $("announcement-form").onsubmit = async (event) => {
 renderVoiceToggle();
 renderVoiceSettings();
 renderPlugins();
+// Новые объявления Super Saturday появляются у вошедших пользователей без перезагрузки.
+setInterval(() => { if (me) loadCommunity().catch(() => {}); }, 30000);
 // На iPhone список голосов иногда приходит с задержкой без события voiceschanged.
 setTimeout(renderVoiceSettings, 600);
 setTimeout(renderVoiceSettings, 1800);
