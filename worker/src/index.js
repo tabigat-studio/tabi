@@ -1,3 +1,5 @@
+import { runHybridTextModel, hybridProviderStatus } from "./ai-gateway.js";
+
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
 // По решению Даниэля временно подключён внешний генератор фото FLUX
@@ -1357,7 +1359,7 @@ function brainReply(history, memories, user, plugins = null) {
 }
 
 // Потоковый вывод собственного ответа по частям, как у больших ассистентов.
-function brainStream(text, onDone) {
+function brainStream(text, onDone, model = "tabi-brain-1.5") {
   const encoder = new TextEncoder();
   const chunks = String(text).match(/[\s\S]{1,60}(?=\s|$)|[\s\S]+/g) || [text];
   const stream = new ReadableStream({
@@ -1369,7 +1371,7 @@ function brainStream(text, onDone) {
           await new Promise((r) => setTimeout(r, 12));
         }
         await onDone(text);
-        send({ type: "done", reply: text, model: "tabi-brain-1.5", model_label: MODEL_LABEL });
+        send({ type: "done", reply: text, model, model_label: model === "tabi-brain-1.5" ? MODEL_LABEL : "Tabi 2.0 Hybrid" });
       } catch {
         send({ type: "error", error: "Не удалось сохранить ответ, попробуй ещё раз." });
       }
@@ -1462,18 +1464,38 @@ async function modelReply(env, history, memories, user, plugins = null) {
   const last = [...history].reverse().find((m) => m.role === "user");
   const text = String(last?.body || "").trim();
   const t = norm(text);
-  // Прямая просьба поискать — сразу в интернет, даже если база что-то знает.
+
+  // Explicit web-search requests keep their source-first behavior.
   if (wantsWebSearch(t) && text.length <= 200) {
     const web = await webSearchAnswer(text);
     if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
   }
+
+  // Tabi 2.0 hybrid text model. The adapter only reads server-side Worker
+  // secrets; if it is not configured or temporarily fails, Tabi 1.5 remains
+  // available as a transparent fallback.
+  let providerUnavailable = false;
+  try {
+    const hybrid = await runHybridTextModel(env, history, memories, user);
+    if (hybrid) return hybrid;
+  } catch (error) {
+    providerUnavailable = true;
+    console.error("tabi_hybrid_fallback", String(error?.message || "provider unavailable"));
+  }
+
   const own = brainReply(history, memories, user, plugins);
-  // Вопроса нет в собственной базе — пробуем открытый интернет, а не сдаёмся.
+  // If the local knowledge base cannot answer, try the existing open-source lookup.
   if (isUnknownReply(own) && text.length <= 200 && !/^(запомни|поправка|исправь|сократи|расширь)/.test(t)) {
     const web = await webSearchAnswer(text);
     if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
   }
-  return { mode: "tabi-brain", model: "tabi-brain-1.5", text: own };
+  return {
+    mode: providerUnavailable ? "tabi-1.5-fallback" : "tabi-brain",
+    model: "tabi-brain-1.5",
+    text: providerUnavailable
+      ? own + "\n\n> Внешняя модель Tabi 2.0 временно недоступна; ответил резервный мозг Tabi 1.5."
+      : own,
+  };
 }
 
 export default {
@@ -1644,6 +1666,7 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
+        hybrid: hybridProviderStatus(env),
         image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
         generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
@@ -1799,7 +1822,7 @@ async function handle(request, env) {
         };
         const reply = await modelReply(env, history, plugins?.memory === false ? [] : memories, user, plugins);
         const replyText = reply.text;
-        const response = brainStream(replyText, saveReply);
+        const response = brainStream(replyText, saveReply, reply.model || "tabi-brain-1.5");
         const headers = new Headers(response.headers);
         headers.set("x-conversation-id", convId);
         return new Response(response.body, { status: 200, headers });
@@ -1814,7 +1837,7 @@ async function handle(request, env) {
       await env.DB.prepare("INSERT INTO messages (id, conversation_id, user_id, role, body) VALUES (?, ?, ?, 'assistant', ?)")
         .bind(uid(), convId, user.id, reply.text).run();
       await env.DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(nowIso(), convId).run();
-      return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
+      return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: reply.mode === "tabi-2.0-hybrid" ? "Tabi 2.0 Hybrid" : MODEL_LABEL, reply: reply.text });
     }
 
     // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
