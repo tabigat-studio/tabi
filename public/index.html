@@ -121,6 +121,17 @@
           <option value="other">Другие</option>
         </select>
         <ul id="admin-feedback" class="moderation-list"></ul>
+        <h3>Проверенные знания Tabi</h3>
+        <p class="community-hint">Добавляй только проверенные факты и инструкции. Tabi будет искать их в ответах.</p>
+        <form id="knowledge-form" class="community-form">
+          <input id="knowledge-title" maxlength="120" placeholder="Тема карточки" required>
+          <textarea id="knowledge-content" maxlength="5000" rows="4" placeholder="Проверенное объяснение или факт…" required></textarea>
+          <input id="knowledge-keywords" maxlength="600" placeholder="Ключевые слова через запятую" required>
+          <input id="knowledge-source" maxlength="500" placeholder="Источник или способ проверки">
+          <button type="submit" class="primary wide">Добавить в мозг Tabi</button>
+          <p id="knowledge-status" class="community-hint" aria-live="polite"></p>
+        </form>
+        <ul id="knowledge-cards" class="moderation-list"></ul>
         <h3>Новое объявление для всех</h3>
         <form id="announcement-form" class="community-form">
           <input id="announcement-title" maxlength="100" placeholder="Например: Super Saturday" required>
