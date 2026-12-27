@@ -141,6 +141,11 @@ export async function handlePlatformApi({request,env,user,path,body}) {
   if(!customer)return fail(404,"Платёжный профиль ещё не создан");
   try{const session=await stripeRequest(env.STRIPE_SECRET_KEY,"billing_portal/sessions",new URLSearchParams({customer:customer.stripe_customer_id,return_url:"https://tabigat-studio.github.io/tabi/"}));return json({ok:true,url:session.url})}catch{return fail(502,"Не удалось открыть управление подпиской")}
  }
+ if(path==="/api/entitlements"&&method==="GET"){
+  const row=await env.DB.prepare("SELECT plan_key,status,current_period_end FROM subscriptions WHERE user_id=? AND status IN ('active','trialing') AND (current_period_end IS NULL OR current_period_end>?) ORDER BY updated_at DESC LIMIT 1").bind(user.id,iso()).first();
+  const plan=user.role==="owner"?"owner":(row?.plan_key||"free");
+  return json({ok:true,plan,message_limit_per_day:plan==="owner"?null:plan==="pro"?1000:plan==="plus"?250:50,rate_limit_per_minute:plan==="owner"?null:plan==="pro"?60:plan==="plus"?35:20});
+ }
  if(path==="/api/billing/me"&&method==="GET"){
   const row=await env.DB.prepare("SELECT plan_key,status,current_period_end,cancel_at_period_end FROM subscriptions WHERE user_id=? ORDER BY updated_at DESC LIMIT 1").bind(user.id).first();
   return json({ok:true,subscription:row||null});
