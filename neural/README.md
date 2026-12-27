@@ -46,3 +46,15 @@ The deployed Tabi Worker cannot train a Transformer inside a normal request. A s
 3. Build a repeatable train/validation/test manifest and evaluation suite.
 4. Choose a lawful compute backend and artifact storage.
 5. Train a compact model from random initialization, then evaluate before increasing size.
+
+## Verified Cloudflare account constraints
+
+The Cloudflare account was inspected directly while preparing this scaffold:
+- A separate D1 database named `tabi-neural-core-dev` was created with EU jurisdiction.
+- Seven metadata tables were created and verified through D1.
+- The Worker configuration in this branch declares the `NEURAL_DB` binding; the change is not deployed yet.
+- R2 bucket listing reports that R2 must first be enabled in the Cloudflare Dashboard.
+- Cloudflare Containers access is unavailable on the current account/plan; the API reports that deploying Containers requires the Workers Paid plan.
+- The deployed `tabi` Worker still has its older `AI` binding. The own-only branch removes the AI binding from its intended configuration, but that will take effect only after a separately approved deployment.
+
+This means Cloudflare is currently suitable for Tabi API orchestration and small metadata, not model training or large checkpoint/audio storage. No paid upgrade, R2 activation, Worker deployment, or use of Workers AI has been performed.
