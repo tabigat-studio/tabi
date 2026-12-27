@@ -1069,6 +1069,70 @@ async function loadMemories() {
     list.appendChild(li);
   }
 }
+async function loadCommunity() {
+  const data = await api("/api/announcements");
+  const list = $("announcements");
+  list.innerHTML = "";
+  const labels = { event: "СОБЫТИЕ", news: "НОВОСТЬ", update: "ОБНОВЛЕНИЕ", maintenance: "РАБОТЫ" };
+  for (const item of data.announcements) {
+    const li = document.createElement("li");
+    li.className = "announcement-item";
+    const tag = document.createElement("span");
+    tag.className = "announcement-tag";
+    tag.textContent = labels[item.category] || "ОБЪЯВЛЕНИЕ";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const body = document.createElement("p");
+    body.textContent = item.body;
+    const date = document.createElement("small");
+    date.textContent = item.published_at ? new Date(item.published_at).toLocaleString("ru-RU") : "";
+    li.append(tag, title, body, date);
+    list.appendChild(li);
+  }
+  if (!data.announcements.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Пока нет объявлений. Здесь появятся события и новости студии.";
+    list.appendChild(empty);
+  }
+}
+async function loadFeedbackQueue() {
+  if (me?.role !== "owner") return;
+  const data = await api("/api/admin/feedback?status=pending");
+  const list = $("admin-feedback");
+  list.innerHTML = "";
+  const labels = { positive: "Хороший отзыв", negative: "Критика", bug: "Ошибка", suggestion: "Предложение", question: "Вопрос", other: "Другое" };
+  for (const item of data.feedback) {
+    const li = document.createElement("li");
+    li.className = "moderation-item";
+    const meta = document.createElement("strong");
+    meta.textContent = `${item.display_name} · ${labels[item.category] || "Другое"}`;
+    const body = document.createElement("p");
+    body.textContent = item.message;
+    const actions = document.createElement("div");
+    actions.className = "moderation-actions";
+    for (const [status, caption] of [["approved", "Принять"], ["rejected", "Отклонить"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = caption;
+      button.onclick = async () => {
+        await api(`/api/admin/feedback/${item.id}`, {
+          method: "PATCH", body: JSON.stringify({ status }),
+        });
+        loadFeedbackQueue();
+      };
+      actions.appendChild(button);
+    }
+    li.append(meta, body, actions);
+    list.appendChild(li);
+  }
+  if (!data.feedback.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Новых отзывов на проверку нет.";
+    list.appendChild(empty);
+  }
+}
 async function loadAdmin() {
   if (me?.role !== "owner") return;
   $("admin").classList.remove("hidden");
@@ -1093,6 +1157,7 @@ async function loadAdmin() {
     }
     list.appendChild(li);
   }
+  await loadFeedbackQueue();
 }
 async function showChat(user) {
   me = user;
@@ -1100,7 +1165,7 @@ async function showChat(user) {
   $("chat").classList.remove("hidden");
   $("userbox").classList.remove("hidden");
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
-  await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
+  await Promise.all([loadConversations(), loadMemories(), loadAdmin(), loadCommunity()]);
   if (!$("messages").children.length) {
     addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.4 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();
@@ -2602,6 +2667,45 @@ $("memory-form").onsubmit = async (event) => {
   await api("/api/memories", { method: "POST", body: JSON.stringify({ body: text }) });
   $("memory-input").value = "";
   loadMemories();
+};
+
+$("feedback-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const message = $("feedback-message").value.trim();
+  if (!message) return;
+  const status = $("feedback-status");
+  status.textContent = "Проверяю и отправляю отзыв…";
+  try {
+    const data = await api("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ message, category: $("feedback-category").value }),
+    });
+    status.textContent = data.message;
+    $("feedback-message").value = "";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
+$("announcement-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const status = $("announcement-status");
+  status.textContent = "Публикую объявление…";
+  try {
+    await api("/api/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify({
+        title: $("announcement-title").value.trim(),
+        body: $("announcement-body").value.trim(),
+        category: $("announcement-category").value,
+      }),
+    });
+    $("announcement-title").value = "";
+    $("announcement-body").value = "";
+    status.textContent = "Объявление опубликовано для всех пользователей.";
+    await loadCommunity();
+  } catch (error) {
+    status.textContent = error.message;
+  }
 };
 (async () => {
   try {
