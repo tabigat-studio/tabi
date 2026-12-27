@@ -1689,9 +1689,10 @@ async function handle(request, env) {
       const password = String(body.password || "");
       const ip = request.headers.get("CF-Connecting-IP") || "unknown";
       const buckets = [await sha256Hex("email:" + email), await sha256Hex("ip:" + ip)];
-      const limits = await Promise.all(buckets.map((key) => env.DB.prepare("SELECT COUNT(*) AS n FROM auth_rate_limits WHERE bucket_hash = ? AND attempted_at > datetime('now', '-15 minutes')").bind(key).first()));
+      const limits = await Promise.all(buckets.map((key) => env.DB.prepare("SELECT COUNT(*) AS n FROM auth_rate_limits WHERE bucket_hash = ? AND julianday(attempted_at) > julianday('now', '-15 minutes')").bind(key).first()));
       if (limits.some((row) => (row?.n || 0) >= 10)) return err(429, "Слишком много попыток входа. Подожди 15 минут.");
-      for (const key of buckets) await env.DB.prepare("INSERT INTO auth_rate_limits (bucket_hash) VALUES (?)").bind(key).run();
+      await env.DB.prepare("DELETE FROM auth_rate_limits WHERE julianday(attempted_at) < julianday('now', '-1 day')").run();
+      for (const key of buckets) await env.DB.prepare("INSERT INTO auth_rate_limits (id, bucket_hash) VALUES (?, ?)").bind(uid(), key).run();
       const user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
       // Одинаковый ответ и похожая работа при неверной почте и пароле.
       const { hash } = await hashPassword(password, user?.password_salt);
