@@ -82,11 +82,48 @@
           <button type="submit" class="ghost-btn">Запомнить</button>
         </form>
       </div>
+      <section id="community" class="side-section community-section">
+        <h2>Super Saturday</h2>
+        <p class="community-hint">Объявления Tabigat Studio для всех пользователей.</p>
+        <ul id="announcements" class="announcement-list"></ul>
+        <details class="feedback-details">
+          <summary>Оставить отзыв</summary>
+          <form id="feedback-form" class="community-form">
+            <select id="feedback-category" aria-label="Категория отзыва">
+              <option value="other">Определить автоматически</option>
+              <option value="positive">Положительный отзыв</option>
+              <option value="negative">Отрицательный отзыв</option>
+              <option value="bug">Ошибка в игре или приложении</option>
+              <option value="suggestion">Предложение</option>
+              <option value="question">Вопрос</option>
+            </select>
+            <textarea id="feedback-message" maxlength="1200" rows="3" placeholder="Напиши отзыв или сообщи об ошибке…" required></textarea>
+            <button type="submit" class="primary wide">Отправить владельцу</button>
+            <p id="feedback-status" class="community-hint" aria-live="polite">Отзывы проходят строгую проверку и не публикуются автоматически.</p>
+          </form>
+        </details>
+      </section>
       <div id="admin" class="side-section hidden">
-        <h2>Модерация</h2>
+        <h2>Панель владельца</h2>
+        <h3>Очередь отзывов</h3>
+        <ul id="admin-feedback" class="moderation-list"></ul>
+        <h3>Новое объявление для всех</h3>
+        <form id="announcement-form" class="community-form">
+          <input id="announcement-title" maxlength="100" placeholder="Например: Super Saturday" required>
+          <select id="announcement-category">
+            <option value="event">Событие</option>
+            <option value="news">Новость</option>
+            <option value="update">Обновление</option>
+            <option value="maintenance">Технические работы</option>
+          </select>
+          <textarea id="announcement-body" maxlength="1800" rows="3" placeholder="Что увидят все пользователи…" required></textarea>
+          <button type="submit" class="primary wide">Опубликовать всем</button>
+          <p id="announcement-status" class="community-hint" aria-live="polite"></p>
+        </form>
+        <h3>Пользователи</h3>
         <ul id="admin-users"></ul>
       </div>
-      <p class="side-note">Собственный мозг Tabi 1.5 · внешний только генератор фото</p>
+      <p class="side-note">Tabi 2.0 · собственная разработка Tabigat Studio</p>
     </aside>
 
     <div class="chatbox">
