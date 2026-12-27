@@ -5,8 +5,8 @@ const iso = () => new Date().toISOString();
 const json = (data, status=200) => new Response(JSON.stringify(data), {status,headers:{"content-type":"application/json; charset=utf-8","cache-control":"no-store"}});
 const fail = (status,message) => json({ok:false,error:message},status);
 const PLANS = {
- plus:{label:"Tabi Plus",priceEnv:"STRIPE_PRICE_PLUS",features:["Больше запросов","Расширенные инструменты","История и память"]},
- pro:{label:"Tabi Pro",priceEnv:"STRIPE_PRICE_PRO",features:["Максимальные лимиты","Приоритетные функции","Расширенные генераторы"]}
+ plus:{label:"Tabi Plus",priceEnv:"STRIPE_PRICE_PLUS",features:["До 250 сообщений в сутки","До 35 сообщений в минуту","Управление подпиской"]},
+ pro:{label:"Tabi Pro",priceEnv:"STRIPE_PRICE_PRO",features:["До 1000 сообщений в сутки","До 60 сообщений в минуту","Все доступные инструменты Tabi"]}
 };
 const isOwner = user => user && user.role==="owner";
 function categoryFor(value) {
@@ -28,8 +28,11 @@ function moderate(value) {
  const text=String(value||"").trim();
  if(text.length<5) return {ok:false,reason:"Отзыв слишком короткий"};
  if(text.length>1200) return {ok:false,reason:"Максимум 1200 символов"};
- for(const [re,reason] of blocked) if(re.test(text)) return {ok:false,reason};
- if(/(.)\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
+ const compact=text.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\\s\\p{P}\\p{S}\\p{Cf}_]+/gu,"");
+ const blockedWords=["сука","блядь","блять","ебать","нахуй","пизд","мудак","долбоеб","fuck","shit","bitch","asshole","убьютебя","сдохни","угрожаю","kill you","nigger","ниггер","чурка","жид","пидор"];
+ if(blockedWords.some(word=>compact.includes(word.replace(/\\s/g,"")))) return {ok:false,reason:"Ненормативная лексика, оскорбления или угрозы"};
+ if(/https?:\\/\\/|www\\./i.test(text)) return {ok:false,reason:"Ссылки и внешняя реклама запрещены"};
+ if(/(.)\\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
  return {ok:true,reason:null};
 }
 async function stripeRequest(secret,path,params) {
