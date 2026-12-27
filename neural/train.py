@@ -27,7 +27,7 @@ def read_corpus(path: Path):
 def sample_batch(data, batch_size, block_size, device):
     if len(data) <= block_size + 1:
         raise ValueError("Training corpus is too small for the selected block_size")
-    starts = torch.randint(len(data) - block_size - 1, (batch_size,))
+    starts = torch.randint(max(1, len(data) - block_size), (batch_size,))
     x = torch.stack([data[i:i + block_size] for i in starts.tolist()])
     y = torch.stack([data[i + 1:i + block_size + 1] for i in starts.tolist()])
     return x.to(device), y.to(device)
@@ -73,8 +73,10 @@ def main():
     if len(data) <= args.block_size + 1:
         raise SystemExit("Tokenized corpus is too small; add more licensed text or reduce --block-size")
 
-    split_at = max(args.block_size + 2, int(len(data) * 0.95))
-    split_at = min(split_at, len(data) - args.block_size - 1)
+    minimum_split = args.block_size + 1
+    if len(data) < 2 * minimum_split:
+        raise SystemExit("Corpus must contain at least two full blocks for train and validation")
+    split_at = min(max(int(len(data) * 0.95), minimum_split), len(data) - minimum_split)
     train_data, val_data = data[:split_at], data[split_at:]
     config = TabiConfig(
         vocab_size=tokenizer.vocab_size,
