@@ -106,6 +106,15 @@
       <div id="admin" class="side-section hidden">
         <h2>Панель владельца</h2>
         <h3>Очередь отзывов</h3>
+        <select id="feedback-filter" aria-label="Фильтр отзывов">
+          <option value="">Все категории</option>
+          <option value="positive">Хорошие отзывы</option>
+          <option value="negative">Плохие отзывы и критика</option>
+          <option value="bug">Ошибки в игре</option>
+          <option value="suggestion">Предложения</option>
+          <option value="question">Вопросы</option>
+          <option value="other">Другие</option>
+        </select>
         <ul id="admin-feedback" class="moderation-list"></ul>
         <h3>Новое объявление для всех</h3>
         <form id="announcement-form" class="community-form">
