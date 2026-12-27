@@ -6,7 +6,7 @@ This branch adds a first platform layer to the existing Tabi 1.5 codebase. It do
 - Owner-only Super Saturday broadcasts to all signed-in users.
 - Feedback with deterministic category suggestion (positive, negative, bug, suggestion, question, other), strict lexical/spam pre-filter, and mandatory owner approval before public display.
 - Stripe Checkout/Billing adapter, signed webhook verification, idempotent event processing, per-user subscription state, customer billing portal, and owner ledger for successful invoices and payouts.
-- Owner role remains attached to the configured owner email. Never grant owner role from client input.
+- Owner role must never be granted by matching an email during public registration. After the owner account has been verified, assign role=owner manually in the protected D1 console. Never grant owner role from client input.
 
 ## Security model
 - Tabi never receives or stores card numbers, CVC, bank login details, or bank account credentials.
@@ -16,6 +16,11 @@ This branch adds a first platform layer to the existing Tabi 1.5 codebase. It do
 - Payouts are managed through the verified Stripe merchant account and Dashboard. Tabi displays a ledger; it does not expose a generic bank-transfer endpoint.
 - Secure the owner account with a unique password, MFA/passkey, secured email, and restricted GitHub/Cloudflare access. No system can promise that money can never be intercepted; this design reduces attack surface but account takeover, provider risk, disputes, and bank fraud remain possible.
 - Feedback is never public immediately. It remains pending until owner approval. Automated moderation is a first-pass deterministic filter, not a perfect classifier.
+
+## Owner account bootstrap
+1. Register and verify access to the intended owner account.
+2. In the authenticated Cloudflare D1 console, run: UPDATE users SET role = 'owner' WHERE email = 'malyuskinyt@gmail.com';
+3. Confirm exactly one row changed, then sign out and sign in again. Do not expose D1 console access or credentials to moderators.
 
 ## Required Stripe and Cloudflare setup
 Secrets (set with wrangler secret put; never commit):
