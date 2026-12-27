@@ -1615,16 +1615,16 @@ async function cityPhotoLookup(query) {
 // ===== Tabi 2.0: строгая модерация отзывов и объявления владельца =====
 const FEEDBACK_CATEGORIES = ["positive", "negative", "bug", "suggestion", "question", "other"];
 const FEEDBACK_PROFANITY = [
-  /\\b(?:fuck|shit|bitch|asshole|motherfucker|cunt)\\w*\\b/giu,
-  /(?:хуй\\w*|ху[её]\\w*|пизд\\w*|еба?\\w*|бля\\w*|сука\\w*|муда[кч]\\w*|долбо[её]б\\w*)/giu,
+  /\b(?:fuck|shit|bitch|asshole|motherfucker|cunt)\w*\b/giu,
+  /(?:хуй\w*|ху[её]\w*|пизд\w*|еба?\w*|бля\w*|сука\w*|муда[кч]\w*|долбо[её]б\w*)/giu,
 ];
 function moderateFeedback(raw) {
-  let message = String(raw || "").replace(/<[^>]*>/g, " ").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, " ").replace(/\\s+/g, " ").trim();
+  let message = String(raw || "").replace(/<[^>]*>/g, " ").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ").replace(/\s+/g, " ").trim();
   if (message.length < 8) return { error: "Отзыв слишком короткий: напиши хотя бы 8 символов." };
   if (message.length > 1200) return { error: "Максимальная длина отзыва — 1200 символов." };
-  message = message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/giu, "[контакт скрыт]");
-  message = message.replace(/(?:\\+?\\d[\\d ()-]{7,}\\d)/g, "[номер скрыт]");
-  message = message.replace(/https?:\\/\\/\\S+/giu, "[ссылка скрыта]");
+  message = message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, "[контакт скрыт]");
+  message = message.replace(/(?:\+?\d[\d ()-]{7,}\d)/g, "[номер скрыт]");
+  message = message.replace(/https?:\/\/\S+/giu, "[ссылка скрыта]");
   let censored = false;
   for (const pattern of FEEDBACK_PROFANITY) {
     message = message.replace(pattern, () => { censored = true; return "[цензура]"; });
@@ -1942,7 +1942,7 @@ async function handle(request, env) {
         ).bind(status, category, category).all();
         return json({ ok: true, feedback: rows.results });
       }
-      const feedbackMatch = path.match(/^\\/api\\/admin\\/feedback\\/([\\w-]+)$/);
+      const feedbackMatch = path.match(/^\/api\/admin\/feedback\/([\w-]+)$/);
       if (feedbackMatch && request.method === "PATCH") {
         const id = feedbackMatch[1];
         const status = ["approved", "rejected"].includes(body.status) ? body.status : null;
