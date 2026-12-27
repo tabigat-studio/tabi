@@ -1670,7 +1670,8 @@ async function handle(request, env) {
       const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
       if (exists) return err(409, "Аккаунт с этой почтой уже есть");
       const { hash, salt } = await hashPassword(password);
-      const role = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase() ? "owner" : "user";
+      // Owner role is not granted by a public registration or a claimed email address.
+      const role = "user";
       const id = uid();
       await env.DB.prepare(
         "INSERT INTO users (id, email, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, ?)"
@@ -1736,16 +1737,18 @@ async function handle(request, env) {
       const maxChars = parseInt(env.MAX_MESSAGE_CHARS || "4000", 10) || 4000;
       if (!text && !regenerate) return err(400, "Пустое сообщение");
       if (text.length > maxChars) return err(400, `Сообщение длиннее ${maxChars} символов`);
+      const activeSubscription = await env.DB.prepare("SELECT plan_key FROM subscriptions WHERE user_id = ? AND status IN ('active','trialing') AND (current_period_end IS NULL OR current_period_end > ?) ORDER BY updated_at DESC LIMIT 1").bind(user.id, nowIso()).first();
+      const userPlan = user.role === "owner" ? "owner" : (activeSubscription?.plan_key || "free");
       // Владельцу лимита сообщений нет. Обычным пользователям лимит нужен,
       // чтобы общий бесплатный пул Cloudflare не закончился от одного аккаунта.
       // Общий дневной пул Cloudflare при этом действует на всех, включая владельца.
       if (user.role !== "owner") {
-        const limit = parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20;
+        const limit = userPlan === "pro" ? 60 : userPlan === "plus" ? 35 : (parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20);
         const recent = await env.DB.prepare(
           "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > datetime('now', '-1 minute')"
         ).bind(user.id).first();
         if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
-        const dailyLimit = parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50;
+        const dailyLimit = userPlan === "pro" ? 1000 : userPlan === "plus" ? 250 : (parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50);
         const today = await env.DB.prepare(
           `SELECT (SELECT COUNT(*) FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now'))
                 + (SELECT COUNT(*) FROM audit_events WHERE actor_user_id = ? AND action = 'chat_regenerate' AND date(created_at) = date('now')) AS n`
