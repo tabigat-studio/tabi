@@ -26,3 +26,9 @@ jobs:
         run: npm run check
       - name: Run community moderation tests
         run: npm test
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Test original Tabi tokenizer
+        run: python -m unittest discover -s neural/tests -t .
