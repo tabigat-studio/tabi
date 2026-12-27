@@ -1153,6 +1153,30 @@ async function loadFeedbackQueue() {
     list.appendChild(empty);
   }
 }
+async function loadKnowledgeCards() {
+  if (me?.role !== "owner") return;
+  const data = await api("/api/admin/knowledge");
+  const list = $("knowledge-cards");
+  list.innerHTML = "";
+  for (const card of data.cards) {
+    const li = document.createElement("li");
+    li.className = "moderation-item";
+    const title = document.createElement("strong");
+    title.textContent = card.title;
+    const keywords = document.createElement("p");
+    keywords.textContent = "Ключевые слова: " + card.keywords;
+    const source = document.createElement("small");
+    source.textContent = card.source ? "Проверка: " + card.source : "Источник: внутренняя проверенная запись";
+    li.append(title, keywords, source);
+    list.appendChild(li);
+  }
+  if (!data.cards.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Пока нет карточек. Добавь первую проверенную тему.";
+    list.appendChild(empty);
+  }
+}
 async function loadAdmin() {
   if (me?.role !== "owner") return;
   $("admin").classList.remove("hidden");
@@ -1177,7 +1201,7 @@ async function loadAdmin() {
     }
     list.appendChild(li);
   }
-  await loadFeedbackQueue();
+  await Promise.all([loadFeedbackQueue(), loadKnowledgeCards()]);
 }
 async function showChat(user) {
   me = user;
@@ -2666,6 +2690,30 @@ $("memory-form").onsubmit = async (event) => {
   loadMemories();
 };
 
+$("knowledge-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const status = $("knowledge-status");
+  status.textContent = "Сохраняю проверенную карточку…";
+  try {
+    await api("/api/admin/knowledge", {
+      method: "POST",
+      body: JSON.stringify({
+        title: $("knowledge-title").value.trim(),
+        content: $("knowledge-content").value.trim(),
+        keywords: $("knowledge-keywords").value.trim(),
+        source: $("knowledge-source").value.trim(),
+      }),
+    });
+    $("knowledge-title").value = "";
+    $("knowledge-content").value = "";
+    $("knowledge-keywords").value = "";
+    $("knowledge-source").value = "";
+    status.textContent = "Карточка добавлена. Tabi сможет использовать её, когда вопрос совпадёт по теме.";
+    await loadKnowledgeCards();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
 $("feedback-form").onsubmit = async (event) => {
   event.preventDefault();
   const message = $("feedback-message").value.trim();
