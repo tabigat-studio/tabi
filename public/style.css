@@ -342,3 +342,5 @@ button{min-height:44px}
 .moderation-actions{display:flex;gap:7px;margin-top:8px}
 .moderation-actions button{flex:1;border:1px solid var(--line-strong);border-radius:9px;padding:7px 8px;background:rgba(34,211,238,.09);color:var(--text);font-size:11px}
 .moderation-actions button:last-child{background:rgba(244,63,94,.1);border-color:rgba(244,63,94,.25)}
+
+#feedback-filter,#feedback-queue-status{width:100%;margin:5px 0;border:1px solid var(--line-strong);border-radius:11px;background:rgba(4,12,30,.85);color:var(--text);padding:10px;font:inherit;font-size:12px}
