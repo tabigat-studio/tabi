@@ -1074,6 +1074,24 @@ async function loadCommunity() {
   const list = $("announcements");
   list.innerHTML = "";
   const labels = { event: "СОБЫТИЕ", news: "НОВОСТЬ", update: "ОБНОВЛЕНИЕ", maintenance: "РАБОТЫ" };
+  const banner = $("announcement-banner");
+  if (banner) {
+    banner.innerHTML = "";
+    if (data.announcements.length) {
+      const latest = data.announcements[0];
+      const tag = document.createElement("span");
+      tag.className = "announcement-tag";
+      tag.textContent = labels[latest.category] || "ОБЪЯВЛЕНИЕ";
+      const title = document.createElement("strong");
+      title.textContent = latest.title;
+      const body = document.createElement("p");
+      body.textContent = latest.body;
+      banner.append(tag, title, body);
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
   for (const item of data.announcements) {
     const li = document.createElement("li");
     li.className = "announcement-item";
