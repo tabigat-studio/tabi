@@ -1,8 +1,7 @@
+import { handlePlatformApi, handleStripeWebhook } from "./platform.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
-// По решению Даниэля временно подключён внешний генератор фото FLUX
-// (Cloudflare Workers AI) как плагин; потом будет наш собственный.
-// Наш процедурный генератор картинок в браузере сохранён как запасной.
+// Генераторы медиа работают локально в браузере; внешние ИИ-модели не используются.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -120,7 +119,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+const MODEL_LABEL = "Собственный мозг Tabi 1.5 · собственные браузерные генераторы";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -1644,8 +1643,8 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
-        image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
-        generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
+        image_model: "own-procedural-browser-generator", image_fallback: "none",
+        generators: { images: "own-browser-procedural-generator", images_fallback: "none", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
         web_search: "wikipedia-api-no-key", web_sources: ["ru.wikipedia.org", "de.wikipedia.org", "en.wikipedia.org"],
         city_photos: "wikimedia-wikipedia-real-photos",
@@ -1656,6 +1655,7 @@ async function handle(request, env) {
       });
     }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
+    if (path === "/api/billing/webhook" && request.method === "POST") return handleStripeWebhook(request, env);
     const body = request.method === "POST" || request.method === "PATCH"
       ? await request.json().catch(() => ({})) : {};
 
@@ -1700,6 +1700,8 @@ async function handle(request, env) {
     const user = await currentUser(request, env);
     if (!user) return err(401, "Нужен вход в аккаунт");
     if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
+    const platformResponse = await handlePlatformApi({ request, env, user, path, body });
+    if (platformResponse) return platformResponse;
     if (path === "/api/me") return json({ ok: true, user: publicUser(user) });
 
     // --- Личные чаты ---
@@ -1817,7 +1819,7 @@ async function handle(request, env) {
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
+    // --- Фото: собственный браузерный генератор; сервер не вызывает внешние модели ---
     if (path === "/api/image" && request.method === "POST") {
       const prompt = String(body.prompt || "").trim().slice(0, 1000);
       if (!prompt) return err(400, "Опиши картинку");
