@@ -134,7 +134,7 @@ const KNOWLEDGE = [
   { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
     text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
   { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
-    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- делать фото внешним генератором FLUX как временным плагином и рисовать наши процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- создавать собственные процедурные изображения в браузере, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
   { keys: ["малик", "malik"], title: "Малик",
     text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
   { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
@@ -1822,45 +1822,21 @@ async function handle(request, env) {
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Фото: собственный браузерный генератор; сервер не вызывает внешние модели ---
+    // --- Фото: сервер выдаёт только реальные открытые фото городов; генерация локальная ---
     if (path === "/api/image" && request.method === "POST") {
       const prompt = String(body.prompt || "").trim().slice(0, 1000);
       if (!prompt) return err(400, "Опиши картинку");
-      // Запрос города: сначала настоящее фото из открытого источника.
       const cityQuery = cityPhotoQuery(prompt);
-      if (cityQuery) {
-        const photo = await cityPhotoLookup(cityQuery);
-        if (photo) {
-          await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
-          return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
-            image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
-            note: `Настоящее фото города ${photo.title}, источник: ${photo.source}. Это не генерация Tabi и не FLUX.` });
-        }
-        return err(404, `Настоящее фото по запросу «${cityQuery}» в открытых источниках Wikimedia/Wikipedia не нашлось, чужую картинку подсовывать не буду. Могу вместо этого сгенерировать: напиши «нарисуй ${cityQuery}» — сделает внешний FLUX, а если он не ответит, наш процедурный генератор.`);
+      if (!cityQuery) return err(410, "Генерация изображений выполняется собственным генератором Tabi в браузере. Серверные ИИ-модели отключены.");
+      const photo = await cityPhotoLookup(cityQuery);
+      if (photo) {
+        await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
+        return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
+          image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
+          note: "Настоящее фото из открытого источника; это не генерация Tabi." });
       }
-      if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
-      if (user.role !== "owner") {
-        const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
-        const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'image_photo' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
-        if ((today?.n || 0) >= limit) return err(429, `Дневной лимит фото исчерпан: ${limit} в сутки, сработает наш процедурный генератор`);
-      }
-      try {
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt: photoPrompt(prompt), steps: 6,
-        });
-        if (!result?.image) throw new Error("empty image");
-        await audit(env, user.id, "image_photo", prompt.slice(0, 120));
-        return json({ ok: true, model: "flux-1-schnell", external: true,
-          image: `data:image/jpeg;base64,${result.image}`,
-          note: "Внешний генератор фото FLUX (временный плагин), мозг Tabi собственный" });
-      } catch (error) {
-        console.error("tabi_photo_error", String(error?.message || error));
-        return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
-      }
+      return err(404, "Настоящее фото по запросу «" + cityQuery + "» в открытых источниках Wikimedia/Wikipedia не найдено.");
     }
-
 
     // --- Личная память ---
     if (path === "/api/memories" && request.method === "GET") {
