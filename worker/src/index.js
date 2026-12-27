@@ -1,8 +1,7 @@
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
-// По решению Даниэля временно подключён внешний генератор фото FLUX
-// (Cloudflare Workers AI) как плагин; потом будет наш собственный.
-// Наш процедурный генератор картинок в браузере сохранён как запасной.
+// Генерация изображений, музыки, видео и речи выполняется собственным кодом Tabi в браузере.
+// Внешние генеративные модели и AI API не подключаются.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -120,7 +119,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+const MODEL_LABEL = "Tabi 2.0 · собственный мозг и инструменты Tabigat Studio";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -135,7 +134,7 @@ const KNOWLEDGE = [
   { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
     text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
   { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
-    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- делать фото внешним генератором FLUX как временным плагином и рисовать наши процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- создавать процедурные изображения, сочинять музыку и монтировать видео собственными инструментами в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
   { keys: ["малик", "malik"], title: "Малик",
     text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
   { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
@@ -1496,150 +1495,6 @@ export default {
   },
 };
 
-// Временный внешний генератор фото: FLUX.1 Schnell в Cloudflare Workers AI.
-// Мозг Tabi при этом полностью собственный; внешний только этот плагин,
-// потом будет наш собственный генератор. Промпт собираем по-английски,
-// потому что FLUX понимает его лучше; «кто» в запросе — кот.
-function photoPrompt(raw) {
-  const t = String(raw || "").toLowerCase();
-  const words = t.replace(/[^a-zа-яё0-9]+/gi, " ").split(/\s+/).filter(Boolean);
-  const cat = /(^|\s)(кот|кота|коту|котом|коте|коты|котов|котик|котика|котики|кошка|кошки|кошку|кошечка|котёнок|котенок|котёнка|котенка|котята|мурзик|милка|cat|cats|kitten|kitty)(\s|$)/.test(" " + words.join(" ") + " ")
-    || words.includes("кто");
-  const bits = [];
-  if (cat) {
-    const color = /чёрн|черн/.test(t) ? "black" : /бел/.test(t) ? "white" : /сер/.test(t) ? "grey tabby" : "orange tabby";
-    bits.push(`photorealistic close-up portrait of a beautiful ${color} cat, main subject large in frame, detailed fur, green eyes with catchlights, whiskers, pink nose, natural window light, shallow depth of field, sharp focus, shot on a full-frame camera`);
-  }
-  const scenes = [
-    [/лес|дерев/, "in a sunlit forest"], [/гор/, "in the mountains"], [/море|океан|пляж/, "by the ocean at golden hour"],
-    [/город|улиц/, "on a city street"], [/закат/, "at sunset"], [/снег|зима/, "in the snow"],
-    [/луг|цветы|весна/, "in a flower meadow"], [/дом|комнат/, "cozy at home"], [/космос|планет/, "with stars and a planet in the sky"],
-    [/дождь/, "in soft rain"], [/ночь|ночной/, "at night with warm lights"],
-  ];
-  for (const [re, text] of scenes) if (re.test(t)) bits.push(text);
-  if (!cat) bits.push(`photorealistic photograph: ${String(raw || "").slice(0, 400)}, natural light, highly detailed, sharp focus, shot on a full-frame camera`);
-  return bits.join(", ");
-}
-
-// ===== Настоящие фото городов из открытых источников =====
-// По слову Даниэля Tabi умеет реальные изображения городов: по запросу
-// города показывает настоящее фото из Wikimedia/Wikipedia без ключей и
-// честно подписывает источник. Настоящее фото не выдаётся за генерацию,
-// а генерация FLUX/процедурная — за настоящее фото. Если фото не нашлось,
-// честно говорим и предлагаем генератор, а не подсовываем чужую картинку.
-const KNOWN_CITIES = ["пассау","пасау","passau","мюнхен","munchen","регенсбург","нюрнберг","аугсбург","вюрцбург","бамберг","ингольштадт","ландсхут","розенхайм","берлин","гамбург","кёльн","кельн","франкфурт","штутгарт","дюссельдорф","лейпциг","дрезден","ганновер","бремен","фрайбург","гейдельберг","париж","лондон","рим","мадрид","вена","прага","варшава","киев","москва","санкт-петербург","нью-йорк","токио","стамбул"];
-function cityPhotoQuery(prompt) {
-  const t = norm(prompt);
-  const cat = /(^|\s)(кот|котик|кошка|котёнок|котенок|кто)(\s|$)/.test(" " + t + " ");
-  if (cat) return null;
-  const wantsReal = has(t, "реальн", "настоящ", "reale", "real ", "фото города", "фотографию города", "изображение города", "картинку города", "фото ", "фотографию ");
-  const generate = has(t, "нарисуй", "сгенерируй", "придумай", "фантастическ", "будущего", "мульт");
-  if (generate && !wantsReal) return null;
-  const known = KNOWN_CITIES.find((c) => t.includes(c));
-  const cityWord = has(t, "город", "города", "городе");
-  if (!known && !cityWord && !wantsReal) return null;
-  let q = String(prompt || "").trim();
-  for (let i = 0; i < 3; i++) {
-    const before = q;
-    q = q.replace(/^(?:пожалуйста[,\s]+)?(?:покажи|сделай|дай|найди|пришли|хочу|нужно|надо)[,\s:]+/i, "");
-    q = q.replace(/^(?:реальное|настоящее|reale|real)?\s*(?:фото|фотографию|фотография|изображение|картинку|картинка|image|photo)\s+(?:города\s+|город\s+)?/i, "");
-    q = q.replace(/^(?:города|город|городе)\s+/i, "");
-    if (q === before) break;
-  }
-  q = q.replace(/[?!.]+$/g, "").trim();
-  return q.length >= 3 ? q.slice(0, 80) : (known || null);
-}
-async function cityPhotoLookup(query) {
-  const badTitle = /flag|wappen|coat|logo|map|karte|plan|liniennetz|accident|diagram|seal|emblem/i;
-  const fetchJson = async (url) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: { "user-agent": "Tabi/1.5 (Tabigat Studio; city photos; contact via tabigat-studio.github.io)", accept: "application/json" },
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch { return null; } finally { clearTimeout(timer); }
-  };
-  // 1) Wikimedia Commons: настоящие фотографии, а не флаг из карточки статьи.
-  // Известные города ищем и по латинскому имени: так Commons находит точнее.
-  const latin = { "пассау":"Passau","пасау":"Passau","мюнхен":"Munich","регенсбург":"Regensburg","нюрнберг":"Nuremberg","аугсбург":"Augsburg","вюрцбург":"Wurzburg","бамберг":"Bamberg","ингольштадт":"Ingolstadt","ландсхут":"Landshut","розенхайм":"Rosenheim","берлин":"Berlin","гамбург":"Hamburg","кёльн":"Cologne","кельн":"Cologne","франкфурт":"Frankfurt","штутгарт":"Stuttgart","дюссельдорф":"Dusseldorf","лейпциг":"Leipzig","дрезден":"Dresden","ганновер":"Hanover","бремен":"Bremen","фрайбург":"Freiburg","гейдельберг":"Heidelberg","париж":"Paris","лондон":"London","рим":"Rome","мадрид":"Madrid","вена":"Vienna","прага":"Prague","варшава":"Warsaw","киев":"Kyiv","москва":"Moscow","токио":"Tokyo","стамбул":"Istanbul" }[norm(query)] || query;
-  const commons = await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
-    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
-    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
-  const commons2 = commons?.query?.pages ? commons : await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
-    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
-    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
-  const files = Object.values(commons2?.query?.pages || {})
-    .filter((p) => p?.imageinfo?.[0]?.mime === "image/jpeg" && !badTitle.test(p.title))
-    .sort((a, b) => (a.index || 99) - (b.index || 99));
-  for (const file of files) {
-    const info = file.imageinfo[0];
-    const image = info.thumburl || info.url;
-    if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
-    if ((info.width || 0) < 640) continue;
-    return {
-      title: query, image,
-      source_url: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(file.title)}`,
-      source: "Wikimedia Commons",
-    };
-  }
-  // 2) Запасной путь: главное изображение статьи Wikipedia, но не флаг и не SVG.
-  const stems = [...norm(query).split(/[^a-zа-я0-9]+/i), ...norm(latin).split(/[^a-zа-я0-9]+/i)]
-    .filter((w) => w.length > 3).map((w) => w.slice(0, 5));
-  for (const lang of WIKI_LANGS) {
-    const data = await fetchJson(`https://${lang.code}.wikipedia.org/w/api.php?action=query&format=json&generator=search`
-      + `&gsrsearch=${encodeURIComponent(lang.code === "ru" ? query : latin)}&gsrlimit=3&prop=pageimages|info`
-      + "&piprop=thumbnail|original&pithumbsize=1200&inprop=url&origin=*");
-    const pages = Object.values(data?.query?.pages || {})
-      .filter((p) => p && (p.thumbnail?.source || p.original?.source))
-      .sort((a, b) => (a.index || 99) - (b.index || 99));
-    for (const page of pages) {
-      if (stems.length && !stems.some((st) => norm(page.title).includes(st))) continue;
-      const image = page.thumbnail?.source || page.original?.source;
-      if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
-      if (/\.svg|flag|wappen|coat/i.test(image)) continue;
-      return {
-        title: page.title, image,
-        source_url: page.fullurl || `https://${lang.code}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`,
-        source: `Wikimedia / ${lang.label}`,
-      };
-    }
-  }
-  return null;
-}
-
-
-// ===== Tabi 2.0: строгая модерация отзывов и объявления владельца =====
-const FEEDBACK_CATEGORIES = ["positive", "negative", "bug", "suggestion", "question", "other"];
-const FEEDBACK_PROFANITY = [
-  /\b(?:fuck|shit|bitch|asshole|motherfucker|cunt)\w*\b/giu,
-  /(?:хуй\w*|ху[её]\w*|пизд\w*|еба?\w*|бля\w*|сука\w*|муда[кч]\w*|долбо[её]б\w*)/giu,
-];
-function moderateFeedback(raw) {
-  let message = String(raw || "").replace(/<[^>]*>/g, " ").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, " ").replace(/\s+/g, " ").trim();
-  if (message.length < 8) return { error: "Отзыв слишком короткий: напиши хотя бы 8 символов." };
-  if (message.length > 1200) return { error: "Максимальная длина отзыва — 1200 символов." };
-  message = message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/giu, "[контакт скрыт]");
-  message = message.replace(/(?:\+?\d[\d ()-]{7,}\d)/g, "[номер скрыт]");
-  message = message.replace(/https?:\/\/\S+/giu, "[ссылка скрыта]");
-  let censored = false;
-  for (const pattern of FEEDBACK_PROFANITY) {
-    message = message.replace(pattern, () => { censored = true; return "[цензура]"; });
-  }
-  const t = message.toLowerCase().replace(/ё/g, "е");
-  let category = "other";
-  if (/(баг|ошибк|вылет|crash|не работает|зависает|сломал)/i.test(t)) category = "bug";
-  else if (/(предлагаю|добавьте|добавить|хотелось бы|улучшить|сделайте)/i.test(t)) category = "suggestion";
-  else if (/(спасибо|нравится|отлично|классно|удобно|супер)/i.test(t)) category = "positive";
-  else if (/(плохо|разочарован|не нравится|ужасно|недоволен)/i.test(t)) category = "negative";
-  else if (/(почему|как |можно ли|вопрос|подскажите)/i.test(t)) category = "question";
-  return { message, category, moderation_reason: censored ? "profanity_masked" : "awaiting_owner_review" };
-}
-const safeAnnouncementCategory = (value) => ["news", "event", "maintenance", "update"].includes(value) ? value : "news";
-
 async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -1673,11 +1528,10 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
-        image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
-        generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
+        image_model: "own-browser-procedural",
+        generators: { images: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
         web_search: "wikipedia-api-no-key", web_sources: ["ru.wikipedia.org", "de.wikipedia.org", "en.wikipedia.org"],
-        city_photos: "wikimedia-wikipedia-real-photos",
         streaming: true,
         video: "browser-cinematic-montage-4k-1.5",
         music: "browser-rich-composer-1.5",
@@ -1871,46 +1725,6 @@ async function handle(request, env) {
       await env.DB.prepare("UPDATE conversations SET updated_at = ? WHERE id = ?").bind(nowIso(), convId).run();
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
-
-    // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
-    if (path === "/api/image" && request.method === "POST") {
-      const prompt = String(body.prompt || "").trim().slice(0, 1000);
-      if (!prompt) return err(400, "Опиши картинку");
-      // Запрос города: сначала настоящее фото из открытого источника.
-      const cityQuery = cityPhotoQuery(prompt);
-      if (cityQuery) {
-        const photo = await cityPhotoLookup(cityQuery);
-        if (photo) {
-          await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
-          return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
-            image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
-            note: `Настоящее фото города ${photo.title}, источник: ${photo.source}. Это не генерация Tabi и не FLUX.` });
-        }
-        return err(404, `Настоящее фото по запросу «${cityQuery}» в открытых источниках Wikimedia/Wikipedia не нашлось, чужую картинку подсовывать не буду. Могу вместо этого сгенерировать: напиши «нарисуй ${cityQuery}» — сделает внешний FLUX, а если он не ответит, наш процедурный генератор.`);
-      }
-      if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
-      if (user.role !== "owner") {
-        const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
-        const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'image_photo' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
-        if ((today?.n || 0) >= limit) return err(429, `Дневной лимит фото исчерпан: ${limit} в сутки, сработает наш процедурный генератор`);
-      }
-      try {
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt: photoPrompt(prompt), steps: 6,
-        });
-        if (!result?.image) throw new Error("empty image");
-        await audit(env, user.id, "image_photo", prompt.slice(0, 120));
-        return json({ ok: true, model: "flux-1-schnell", external: true,
-          image: `data:image/jpeg;base64,${result.image}`,
-          note: "Внешний генератор фото FLUX (временный плагин), мозг Tabi собственный" });
-      } catch (error) {
-        console.error("tabi_photo_error", String(error?.message || error));
-        return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
-      }
-    }
-
 
     // --- Личная память ---
     if (path === "/api/memories" && request.method === "GET") {
