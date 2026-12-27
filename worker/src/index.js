@@ -1458,6 +1458,35 @@ async function webSearchAnswer(text) {
   return `## ${hit.title}\n\n${hit.extract}\n\n> Нашёл в интернете, источник: ${hit.source} — ${hit.url}\n> Мозг у меня собственный, а этот факт я взял из открытого источника и честно его подписал.`;
 }
 
+function knowledgeCardAnswer(text, cards) {
+  const query = norm(text);
+  const queryWords = tokensLite(text);
+  let best = null;
+  let bestScore = 0;
+  for (const card of cards || []) {
+    const tags = [card.title, ...String(card.keywords || "").split(/[,;\n|]+/)]
+      .map((x) => String(x).trim()).filter((x) => x.length > 1);
+    let score = 0;
+    for (const tag of tags) {
+      const normalized = norm(tag);
+      if (normalized && query.includes(normalized)) score += 9 + Math.min(normalized.length, 12);
+      else {
+        const words = [...tokensLite(tag)];
+        if (words.length) score += words.filter((word) => queryWords.has(word)).length * 2;
+      }
+    }
+    const contentWords = tokensLite(card.content);
+    let overlap = 0;
+    for (const word of queryWords) if (contentWords.has(word)) overlap++;
+    score += Math.min(overlap, 8) * 0.35;
+    if (score > bestScore) { best = card; bestScore = score; }
+  }
+  if (!best || bestScore < 7) return null;
+  const source = String(best.source || "").trim();
+  return "## " + best.title + "\n\n" + best.content + "\n\n> Проверенная карточка знаний Tabigat Studio."
+    + (source ? " Источник: " + source + "." : " Источник: внутренняя проверенная запись владельца.");
+}
+
 async function modelReply(env, history, memories, user, plugins = null) {
   const last = [...history].reverse().find((m) => m.role === "user");
   const text = String(last?.body || "").trim();
@@ -1468,6 +1497,14 @@ async function modelReply(env, history, memories, user, plugins = null) {
     if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
   }
   const own = brainReply(history, memories, user, plugins);
+  // Проверенные владельцем карточки D1 — часть собственной базы знаний Tabi.
+  if (isUnknownReply(own) && text.length <= 500) {
+    const cards = await env.DB.prepare(
+      "SELECT title, content, keywords, source FROM knowledge_cards WHERE status = 'approved' ORDER BY updated_at DESC LIMIT 500"
+    ).all();
+    const curated = knowledgeCardAnswer(text, cards.results);
+    if (curated) return { mode: "tabi-brain+verified-knowledge", model: "tabi-brain-2.0", text: curated };
+  }
   // Вопроса нет в собственной базе — пробуем открытый интернет, а не сдаёмся.
   if (isUnknownReply(own) && text.length <= 200 && !/^(запомни|поправка|исправь|сократи|расширь)/.test(t)) {
     const web = await webSearchAnswer(text);
