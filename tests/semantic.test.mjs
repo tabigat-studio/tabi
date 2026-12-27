@@ -35,3 +35,15 @@ test("returns ranking evidence for explainable retrieval", () => {
   assert.ok(result.coverage >= 0.5);
   assert.ok(result.matchedTerms.length > 0);
 });
+
+test("tolerates a small typo in a long keyword", () => {
+  assert.equal(findBestKnowledgeCard("sicherhet", cards)?.card.id, "security");
+});
+
+test("does not guess when two cards are equally relevant", () => {
+  const ambiguous = [
+    { id: "a", title: "Музыка", keywords: "music", content: "Мелодия и композиция." },
+    { id: "b", title: "Музыка", keywords: "music", content: "Мелодия и композиция." }
+  ];
+  assert.equal(findBestKnowledgeCard("music", ambiguous), null);
+});
