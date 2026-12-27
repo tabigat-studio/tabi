@@ -1832,6 +1832,18 @@ async function handle(request, env) {
         ).all();
         return json({ ok: true, cards: rows.results });
       }
+      const knowledgeMatch = path.match(/^\\/api\\/admin\\/knowledge\\/([\\w-]+)$/);
+      if (knowledgeMatch && request.method === "PATCH") {
+        const id = knowledgeMatch[1];
+        const status = body.status === "archived" ? "archived" : body.status === "approved" ? "approved" : null;
+        if (!status) return err(400, "Укажи статус approved или archived.");
+        const exists = await env.DB.prepare("SELECT id FROM knowledge_cards WHERE id = ?").bind(id).first();
+        if (!exists) return err(404, "Карточка знаний не найдена.");
+        await env.DB.prepare("UPDATE knowledge_cards SET status = ?, updated_at = ? WHERE id = ?")
+          .bind(status, nowIso(), id).run();
+        await audit(env, user.id, "knowledge_card_status", id + ":" + status);
+        return json({ ok: true, status });
+      }
       if (path === "/api/admin/knowledge" && request.method === "POST") {
         const title = String(body.title || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
         const content = String(body.content || "").replace(/<[^>]*>/g, "").trim().slice(0, 5000);
