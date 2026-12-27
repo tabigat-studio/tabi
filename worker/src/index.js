@@ -1,5 +1,6 @@
 import { FEEDBACK_CATEGORIES, moderateFeedback, safeAnnouncementCategory } from "./community.js";
 import { findBestKnowledgeCard } from "./semantic.js";
+import { PLAN_CATALOG } from "./plans.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
 // Генерация изображений, музыки, видео и речи выполняется собственным кодом Tabi в браузере.
@@ -1553,6 +1554,9 @@ async function handle(request, env) {
         music: "browser-rich-composer-1.5",
         db: Boolean(env.DB), frontend: "https://tabigat-studio.github.io/tabi/", api: "https://tabi.mrmalyuskinyt.workers.dev",
       });
+    }
+    if (path === "/api/plans" && request.method === "GET") {
+      return json({ ok: true, plans: Object.values(PLAN_CATALOG) });
     }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
     const body = request.method === "POST" || request.method === "PATCH"
