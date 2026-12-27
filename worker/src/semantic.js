@@ -2,7 +2,8 @@
 // This is transparent lexical/concept matching, not a pretrained neural model.
 const STOP_WORDS = new Set((
   "а без бы был была были было быть в вам вас весь во все где да для до его ее если есть еще же за здесь и из или им их к как когда кто ли мне может мы на надо наш не него нее нет ни но о об один она они оно от по под при про с со так там то ты у уже что чтобы это я " +
-  "how do i create make generate erstellen generieren machen machen сделать создать" +
+  "how do i create make generate erstellen generieren machen сделать создать funktioniert" +
+  " " +
   "the a an and are as at be been but by for from had has have he her him his i in into is it me my of on or our she that their them there these they this to was we were what when where which who will with you your " +
   "der die das den dem des ein eine einer eines einem einen und oder aber auch als auf aus bei bis durch für gegen im in ist mit nach nicht noch nur ohne über um unter vom von vor zu zum zur ich du er sie es wir ihr man was wie wo wer wann warum"
 ).split(/\s+/));
