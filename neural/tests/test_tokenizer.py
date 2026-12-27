@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tokenizer import TabiBPETokenizer
+from neural.tokenizer import TabiBPETokenizer
 
 
 class TokenizerTests(unittest.TestCase):
