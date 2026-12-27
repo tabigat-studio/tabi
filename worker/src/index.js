@@ -1611,6 +1611,35 @@ async function cityPhotoLookup(query) {
   return null;
 }
 
+
+// ===== Tabi 2.0: строгая модерация отзывов и объявления владельца =====
+const FEEDBACK_CATEGORIES = ["positive", "negative", "bug", "suggestion", "question", "other"];
+const FEEDBACK_PROFANITY = [
+  /\\b(?:fuck|shit|bitch|asshole|motherfucker|cunt)\\w*\\b/giu,
+  /(?:хуй\\w*|ху[её]\\w*|пизд\\w*|еба?\\w*|бля\\w*|сука\\w*|муда[кч]\\w*|долбо[её]б\\w*)/giu,
+];
+function moderateFeedback(raw) {
+  let message = String(raw || "").replace(/<[^>]*>/g, " ").replace(/[\\u0000-\\u0008\\u000B\\u000C\\u000E-\\u001F]/g, " ").replace(/\\s+/g, " ").trim();
+  if (message.length < 8) return { error: "Отзыв слишком короткий: напиши хотя бы 8 символов." };
+  if (message.length > 1200) return { error: "Максимальная длина отзыва — 1200 символов." };
+  message = message.replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/giu, "[контакт скрыт]");
+  message = message.replace(/(?:\\+?\\d[\\d ()-]{7,}\\d)/g, "[номер скрыт]");
+  message = message.replace(/https?:\\/\\/\\S+/giu, "[ссылка скрыта]");
+  let censored = false;
+  for (const pattern of FEEDBACK_PROFANITY) {
+    message = message.replace(pattern, () => { censored = true; return "[цензура]"; });
+  }
+  const t = message.toLowerCase().replace(/ё/g, "е");
+  let category = "other";
+  if (/(баг|ошибк|вылет|crash|не работает|зависает|сломал)/i.test(t)) category = "bug";
+  else if (/(предлагаю|добавьте|добавить|хотелось бы|улучшить|сделайте)/i.test(t)) category = "suggestion";
+  else if (/(спасибо|нравится|отлично|классно|удобно|супер)/i.test(t)) category = "positive";
+  else if (/(плохо|разочарован|не нравится|ужасно|недоволен)/i.test(t)) category = "negative";
+  else if (/(почему|как |можно ли|вопрос|подскажите)/i.test(t)) category = "question";
+  return { message, category, moderation_reason: censored ? "profanity_masked" : "awaiting_owner_review" };
+}
+const safeAnnouncementCategory = (value) => ["news", "event", "maintenance", "update"].includes(value) ? value : "news";
+
 async function handle(request, env) {
     const url = new URL(request.url);
     const path = url.pathname;
@@ -1701,6 +1730,31 @@ async function handle(request, env) {
     if (!user) return err(401, "Нужен вход в аккаунт");
     if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
     if (path === "/api/me") return json({ ok: true, user: publicUser(user) });
+
+    // --- Общие объявления и приватные отзывы ---
+    if (path === "/api/announcements" && request.method === "GET") {
+      const rows = await env.DB.prepare(
+        "SELECT id, title, body, category, published_at FROM announcements WHERE status = 'published' ORDER BY published_at DESC LIMIT 30"
+      ).all();
+      return json({ ok: true, announcements: rows.results });
+    }
+    if (path === "/api/feedback" && request.method === "POST") {
+      const checked = moderateFeedback(body.message);
+      if (checked.error) return err(400, checked.error);
+      const recent = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= datetime('now', '-1 day')"
+      ).bind(user.id).first();
+      if ((recent?.n || 0) >= 5 && user.role !== "owner") return err(429, "Лимит отзывов: не более 5 за сутки.");
+      const id = uid();
+      await env.DB.prepare(
+        "INSERT INTO feedback (id, user_id, message, category, status, moderation_reason) VALUES (?, ?, ?, ?, 'pending', ?)"
+      ).bind(id, user.id, checked.message, checked.category, checked.moderation_reason).run();
+      await audit(env, user.id, "feedback_submit", checked.category);
+      return json({ ok: true, id, category: checked.category, status: "pending",
+        message: checked.moderation_reason === "profanity_masked"
+          ? "Отзыв отправлен владельцу. Ненормативная лексика автоматически замаскирована; публикация не происходит без проверки."
+          : "Отзыв отправлен владельцу на проверку. Он не публикуется автоматически." }, 201);
+    }
 
     // --- Личные чаты ---
     if (path === "/api/conversations" && request.method === "GET") {
@@ -1875,6 +1929,47 @@ async function handle(request, env) {
     // --- Модерация: только владелец ---
     if (path.startsWith("/api/admin/")) {
       if (user.role !== "owner") return err(403, "Только для владельца");
+      if (path === "/api/admin/feedback" && request.method === "GET") {
+        const status = ["pending", "approved", "rejected"].includes(url.searchParams.get("status"))
+          ? url.searchParams.get("status") : "pending";
+        const rows = await env.DB.prepare(
+          "SELECT f.id, f.message, f.category, f.status, f.moderation_reason, f.created_at, u.display_name " +
+          "FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.status = ? ORDER BY f.created_at ASC LIMIT 100"
+        ).bind(status).all();
+        return json({ ok: true, feedback: rows.results });
+      }
+      const feedbackMatch = path.match(/^\\/api\\/admin\\/feedback\\/([\\w-]+)$/);
+      if (feedbackMatch && request.method === "PATCH") {
+        const id = feedbackMatch[1];
+        const status = ["approved", "rejected"].includes(body.status) ? body.status : null;
+        const category = FEEDBACK_CATEGORIES.includes(body.category) ? body.category : null;
+        if (!status && !category) return err(400, "Укажи статус или категорию.");
+        const exists = await env.DB.prepare("SELECT id FROM feedback WHERE id = ?").bind(id).first();
+        if (!exists) return err(404, "Отзыв не найден.");
+        await env.DB.prepare(
+          "UPDATE feedback SET status = COALESCE(?, status), category = COALESCE(?, category), reviewed_at = ?, reviewed_by = ? WHERE id = ?"
+        ).bind(status, category, status ? nowIso() : null, status ? user.id : null, id).run();
+        await audit(env, user.id, "moderate_feedback", id);
+        return json({ ok: true });
+      }
+      if (path === "/api/admin/announcements" && request.method === "POST") {
+        const title = String(body.title || "").replace(/<[^>]*>/g, "").trim().slice(0, 100);
+        const message = String(body.body || "").replace(/<[^>]*>/g, "").trim().slice(0, 1800);
+        if (!title || message.length < 5) return err(400, "Нужны заголовок и текст объявления.");
+        const category = safeAnnouncementCategory(body.category);
+        const id = uid();
+        await env.DB.prepare(
+          "INSERT INTO announcements (id, created_by, title, body, category, status, published_at) VALUES (?, ?, ?, ?, ?, 'published', ?)"
+        ).bind(id, user.id, title, message, category, nowIso()).run();
+        await audit(env, user.id, "announcement_publish", category);
+        return json({ ok: true, id }, 201);
+      }
+      if (path === "/api/admin/announcements" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT id, title, body, category, status, created_at, published_at FROM announcements ORDER BY created_at DESC LIMIT 50"
+        ).all();
+        return json({ ok: true, announcements: rows.results });
+      }
       if (path === "/api/admin/users" && request.method === "GET") {
         const rows = await env.DB.prepare(
           "SELECT id, email, display_name, role, status, created_at, last_login_at FROM users ORDER BY created_at LIMIT 200"
