@@ -1832,7 +1832,7 @@ async function handle(request, env) {
         ).all();
         return json({ ok: true, cards: rows.results });
       }
-      const knowledgeMatch = path.match(/^\\/api\\/admin\\/knowledge\\/([\\w-]+)$/);
+      const knowledgeMatch = path.match(/^\/api\/admin\/knowledge\/([\w-]+)$/);
       if (knowledgeMatch && request.method === "PATCH") {
         const id = knowledgeMatch[1];
         const status = body.status === "archived" ? "archived" : body.status === "approved" ? "approved" : null;
