@@ -18,21 +18,15 @@ function categoryFor(value) {
  if(/спасибо|класс|отлично|нравится|супер|люблю|хорошо/.test(t)) return "positive";
  return "other";
 }
-const blocked=[
- [/сука|блядь|блять|ебать|нахуй|пизд\w*|мудак|долбоеб|fuck|shit|bitch|asshole/i,"Ненормативная лексика"],
- [/убью тебя|сдохни|найду тебя и|угрожаю|kill you|death threat/i,"Угрозы и призывы к насилию"],
- [/купить наркотики|казино|заработок без вложений|крипто сигнал|https?:\/\/|www\./i,"Спам или внешняя реклама"],
- [/nigger|ниггер|чурка|жид|пидор/i,"Оскорбления и разжигание ненависти"]
-];
 function moderate(value) {
  const text=String(value||"").trim();
  if(text.length<5) return {ok:false,reason:"Отзыв слишком короткий"};
  if(text.length>1200) return {ok:false,reason:"Максимум 1200 символов"};
- const compact=text.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\\s\\p{P}\\p{S}\\p{Cf}_]+/gu,"");
+ const compact=text.normalize("NFKC").toLowerCase().replace(/ё/g,"е").replace(/[\s\p{P}\p{S}\p{Cf}_]+/gu,"");
  const blockedWords=["сука","блядь","блять","ебать","нахуй","пизд","мудак","долбоеб","fuck","shit","bitch","asshole","убьютебя","сдохни","угрожаю","kill you","nigger","ниггер","чурка","жид","пидор"];
- if(blockedWords.some(word=>compact.includes(word.replace(/\\s/g,"")))) return {ok:false,reason:"Ненормативная лексика, оскорбления или угрозы"};
- if(/https?:\\/\\/|www\\./i.test(text)) return {ok:false,reason:"Ссылки и внешняя реклама запрещены"};
- if(/(.)\\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
+ if(blockedWords.some(word=>compact.includes(word.replace(/\s/g,"")))) return {ok:false,reason:"Ненормативная лексика, оскорбления или угрозы"};
+ if(/https?:\/\/|www\./i.test(text)) return {ok:false,reason:"Ссылки и внешняя реклама запрещены"};
+ if(/(.)\1{9,}/u.test(text)) return {ok:false,reason:"Похоже на спам"};
  return {ok:true,reason:null};
 }
 async function stripeRequest(secret,path,params) {
