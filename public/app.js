@@ -2709,7 +2709,7 @@ $("announcement-form").onsubmit = async (event) => {
     const health = await api("/api/health");
     $("status").textContent = health.model_label || "Собственный мозг Tabi 1.5";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Tabi 2.0 · собственный мозг и инструменты Tabigat Studio";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Tabi 2.0 · собственный мозг 1.5 и инструменты Tabigat Studio";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
