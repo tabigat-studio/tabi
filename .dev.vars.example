@@ -1,2 +1,7 @@
-# Ключи внешних ИИ-моделей Tabi не нужны: мозг собственный и живёт в коде.
-# Этот файл оставлен только как памятка, секреты сюда не записывать.
+# Local-only variables for Wrangler. Copy to .dev.vars (ignored by Git).
+# Never commit real credentials.
+# TABI_AI_API_KEY=replace-locally
+# TABI_AI_BASE_URL=https://api.openai.com/v1
+# TABI_AI_TEXT_MODEL=provider-model-id
+# TABI_AI_PROVIDER=openai-compatible
+# TABI_AI_MAX_TOKENS=1800
