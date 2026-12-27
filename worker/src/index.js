@@ -1,8 +1,7 @@
+import { handlePlatformApi, handleStripeWebhook } from "./platform.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
-// По решению Даниэля временно подключён внешний генератор фото FLUX
-// (Cloudflare Workers AI) как плагин; потом будет наш собственный.
-// Наш процедурный генератор картинок в браузере сохранён как запасной.
+// Генераторы медиа работают локально в браузере; внешние ИИ-модели не используются.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -67,9 +66,13 @@ function corsHeaders(request) {
 }
 function withCors(request, response) {
   const extra = corsHeaders(request);
-  if (!Object.keys(extra).length) return response;
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-frame-options", "DENY");
+  headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  headers.set("permissions-policy", "camera=(), geolocation=()");
+  headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 function sessionCookie(request, token, maxAgeSeconds) {
@@ -120,7 +123,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+const MODEL_LABEL = "Собственный мозг Tabi 1.5 · собственные браузерные генераторы";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -135,7 +138,7 @@ const KNOWLEDGE = [
   { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
     text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
   { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
-    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- делать фото внешним генератором FLUX как временным плагином и рисовать наши процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- создавать собственные процедурные изображения в браузере, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
   { keys: ["малик", "malik"], title: "Малик",
     text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
   { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
@@ -1525,7 +1528,7 @@ function photoPrompt(raw) {
 // По слову Даниэля Tabi умеет реальные изображения городов: по запросу
 // города показывает настоящее фото из Wikimedia/Wikipedia без ключей и
 // честно подписывает источник. Настоящее фото не выдаётся за генерацию,
-// а генерация FLUX/процедурная — за настоящее фото. Если фото не нашлось,
+// а процедурную графику — за настоящее фото. Если фото не нашлось,
 // честно говорим и предлагаем генератор, а не подсовываем чужую картинку.
 const KNOWN_CITIES = ["пассау","пасау","passau","мюнхен","munchen","регенсбург","нюрнберг","аугсбург","вюрцбург","бамберг","ингольштадт","ландсхут","розенхайм","берлин","гамбург","кёльн","кельн","франкфурт","штутгарт","дюссельдорф","лейпциг","дрезден","ганновер","бремен","фрайбург","гейдельберг","париж","лондон","рим","мадрид","вена","прага","варшава","киев","москва","санкт-петербург","нью-йорк","токио","стамбул"];
 function cityPhotoQuery(prompt) {
@@ -1644,8 +1647,8 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
-        image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
-        generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
+        image_model: "own-procedural-browser-generator", image_fallback: "none",
+        generators: { images: "own-browser-procedural-generator", images_fallback: "none", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
         web_search: "wikipedia-api-no-key", web_sources: ["ru.wikipedia.org", "de.wikipedia.org", "en.wikipedia.org"],
         city_photos: "wikimedia-wikipedia-real-photos",
@@ -1656,6 +1659,7 @@ async function handle(request, env) {
       });
     }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
+    if (path === "/api/billing/webhook" && request.method === "POST") return handleStripeWebhook(request, env);
     const body = request.method === "POST" || request.method === "PATCH"
       ? await request.json().catch(() => ({})) : {};
 
@@ -1670,7 +1674,8 @@ async function handle(request, env) {
       const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
       if (exists) return err(409, "Аккаунт с этой почтой уже есть");
       const { hash, salt } = await hashPassword(password);
-      const role = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase() ? "owner" : "user";
+      // Owner role is not granted by a public registration or a claimed email address.
+      const role = "user";
       const id = uid();
       await env.DB.prepare(
         "INSERT INTO users (id, email, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, ?)"
@@ -1682,12 +1687,19 @@ async function handle(request, env) {
     if (path === "/api/auth/login" && request.method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const buckets = [await sha256Hex("email:" + email), await sha256Hex("ip:" + ip)];
+      const limits = await Promise.all(buckets.map((key) => env.DB.prepare("SELECT COUNT(*) AS n FROM auth_rate_limits WHERE bucket_hash = ? AND julianday(attempted_at) > julianday('now', '-15 minutes')").bind(key).first()));
+      if (limits.some((row) => (row?.n || 0) >= 10)) return err(429, "Слишком много попыток входа. Подожди 15 минут.");
+      await env.DB.prepare("DELETE FROM auth_rate_limits WHERE julianday(attempted_at) < julianday('now', '-1 day')").run();
+      for (const key of buckets) await env.DB.prepare("INSERT INTO auth_rate_limits (id, bucket_hash) VALUES (?, ?)").bind(uid(), key).run();
       const user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
       // Одинаковый ответ и похожая работа при неверной почте и пароле.
       const { hash } = await hashPassword(password, user?.password_salt);
       if (!user || !timingSafeEqual(hash, user.password_hash)) return err(401, "Неверная почта или пароль");
       if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
       await env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(nowIso(), user.id).run();
+      for (const key of buckets) await env.DB.prepare("DELETE FROM auth_rate_limits WHERE bucket_hash = ?").bind(key).run();
       const cookie = await startSession(request, env, user.id);
       return json({ ok: true, user: publicUser(user) }, 200, { "set-cookie": cookie });
     }
@@ -1700,6 +1712,8 @@ async function handle(request, env) {
     const user = await currentUser(request, env);
     if (!user) return err(401, "Нужен вход в аккаунт");
     if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
+    const platformResponse = await handlePlatformApi({ request, env, user, path, body });
+    if (platformResponse) return platformResponse;
     if (path === "/api/me") return json({ ok: true, user: publicUser(user) });
 
     // --- Личные чаты ---
@@ -1734,16 +1748,18 @@ async function handle(request, env) {
       const maxChars = parseInt(env.MAX_MESSAGE_CHARS || "4000", 10) || 4000;
       if (!text && !regenerate) return err(400, "Пустое сообщение");
       if (text.length > maxChars) return err(400, `Сообщение длиннее ${maxChars} символов`);
+      const activeSubscription = await env.DB.prepare("SELECT plan_key FROM subscriptions WHERE user_id = ? AND status IN ('active','trialing') AND (current_period_end IS NULL OR current_period_end > ?) ORDER BY updated_at DESC LIMIT 1").bind(user.id, nowIso()).first();
+      const userPlan = user.role === "owner" ? "owner" : (activeSubscription?.plan_key || "free");
       // Владельцу лимита сообщений нет. Обычным пользователям лимит нужен,
       // чтобы общий бесплатный пул Cloudflare не закончился от одного аккаунта.
       // Общий дневной пул Cloudflare при этом действует на всех, включая владельца.
       if (user.role !== "owner") {
-        const limit = parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20;
+        const limit = userPlan === "pro" ? 60 : userPlan === "plus" ? 35 : (parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20);
         const recent = await env.DB.prepare(
           "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > datetime('now', '-1 minute')"
         ).bind(user.id).first();
         if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
-        const dailyLimit = parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50;
+        const dailyLimit = userPlan === "pro" ? 1000 : userPlan === "plus" ? 250 : (parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50);
         const today = await env.DB.prepare(
           `SELECT (SELECT COUNT(*) FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now'))
                 + (SELECT COUNT(*) FROM audit_events WHERE actor_user_id = ? AND action = 'chat_regenerate' AND date(created_at) = date('now')) AS n`
@@ -1817,45 +1833,21 @@ async function handle(request, env) {
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
+    // --- Фото: сервер выдаёт только реальные открытые фото городов; генерация локальная ---
     if (path === "/api/image" && request.method === "POST") {
       const prompt = String(body.prompt || "").trim().slice(0, 1000);
       if (!prompt) return err(400, "Опиши картинку");
-      // Запрос города: сначала настоящее фото из открытого источника.
       const cityQuery = cityPhotoQuery(prompt);
-      if (cityQuery) {
-        const photo = await cityPhotoLookup(cityQuery);
-        if (photo) {
-          await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
-          return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
-            image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
-            note: `Настоящее фото города ${photo.title}, источник: ${photo.source}. Это не генерация Tabi и не FLUX.` });
-        }
-        return err(404, `Настоящее фото по запросу «${cityQuery}» в открытых источниках Wikimedia/Wikipedia не нашлось, чужую картинку подсовывать не буду. Могу вместо этого сгенерировать: напиши «нарисуй ${cityQuery}» — сделает внешний FLUX, а если он не ответит, наш процедурный генератор.`);
+      if (!cityQuery) return err(410, "Генерация изображений выполняется собственным генератором Tabi в браузере. Серверные ИИ-модели отключены.");
+      const photo = await cityPhotoLookup(cityQuery);
+      if (photo) {
+        await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
+        return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
+          image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
+          note: "Настоящее фото из открытого источника; это не генерация Tabi." });
       }
-      if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
-      if (user.role !== "owner") {
-        const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
-        const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'image_photo' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
-        if ((today?.n || 0) >= limit) return err(429, `Дневной лимит фото исчерпан: ${limit} в сутки, сработает наш процедурный генератор`);
-      }
-      try {
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt: photoPrompt(prompt), steps: 6,
-        });
-        if (!result?.image) throw new Error("empty image");
-        await audit(env, user.id, "image_photo", prompt.slice(0, 120));
-        return json({ ok: true, model: "flux-1-schnell", external: true,
-          image: `data:image/jpeg;base64,${result.image}`,
-          note: "Внешний генератор фото FLUX (временный плагин), мозг Tabi собственный" });
-      } catch (error) {
-        console.error("tabi_photo_error", String(error?.message || error));
-        return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
-      }
+      return err(404, "Настоящее фото по запросу «" + cityQuery + "» в открытых источниках Wikimedia/Wikipedia не найдено.");
     }
-
 
     // --- Личная память ---
     if (path === "/api/memories" && request.method === "GET") {

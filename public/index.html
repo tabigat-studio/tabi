@@ -6,6 +6,7 @@
 <title>Tabi — помощник Tabigat Studio</title>
 <meta name="description" content="Tabi — свой ИИ Tabigat Studio: программирование, тексты, картинки, видео, музыку и голос.">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="platform.css">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="tabi-logo.webp">
 <meta name="theme-color" content="#050b1c">
@@ -31,7 +32,7 @@
       <span class="eyebrow">Свой ИИ · Tabigat Studio</span>
       <img class="hero-logo" src="tabi-logo.webp" alt="Логотип Tabi" width="132" height="132">
       <h1>Tabi</h1>
-      <p class="hero-lead">Собственный ИИ со своим мозгом 1.5: код, тексты, фото внешним генератором, видео, музыка, голос, сайты и плагины.</p>
+      <p class="hero-lead">Собственный ИИ со своим мозгом 1.5: код, тексты, собственные генераторы фото, видео и музыки, голос, сайты и плагины.</p>
       <ul class="feature-row" aria-label="Возможности Tabi">
         <li>Код</li><li>Картинки</li><li>Видео</li><li>Музыка</li><li>Голос</li><li>Память</li>
       </ul>
@@ -86,7 +87,7 @@
         <h2>Модерация</h2>
         <ul id="admin-users"></ul>
       </div>
-      <p class="side-note">Собственный мозг Tabi 1.5 · внешний только генератор фото</p>
+      <p class="side-note">Собственный мозг Tabi 1.5 · собственные браузерные генераторы</p>
     </aside>
 
     <div class="chatbox">
@@ -94,7 +95,7 @@
         <button id="sidebar-open" type="button" class="icon-btn" aria-label="Открыть чаты">☰</button>
         <div class="chat-title">
           <strong>Tabi</strong>
-          <span id="model-label">Собственный мозг Tabi 1.5 · внешний только генератор фото</span>
+          <span id="model-label">Собственный мозг Tabi 1.5 · собственные браузерные генераторы</span>
         </div>
         <button id="settings-open" type="button" class="ghost-btn settings-btn" aria-label="Открыть настройки голоса и студии">Настройки</button>
       </div>
@@ -224,13 +225,14 @@
           <div><h3 id="plugins-title">Плагины Tabi</h3><p>Собственные инструменты Tabi. Выключенный плагин честно не работает.</p></div>
         </div>
         <div id="plugins-list" class="plugins-list"></div>
-        <p class="voice-hint">Плагины живут в коде Tabi и браузере. Внешний только генератор фото FLUX, это временный плагин, потом будет наш собственный; запасной процедурный генератор наш.</p>
+        <p class="voice-hint">Плагины и генераторы работают на собственном коде Tabi и в браузере.</p>
       </section>
     </section>
 
   </section>
 </main>
 <script src="app.js"></script>
+<script src="platform.js"></script>
 <script>if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js')</script>
 </body>
 </html>

@@ -574,10 +574,10 @@ function makeSpeakButton(text) {
 }
 
 
-// ===== Плагины Tabi 1.5: свои инструменты и временный внешний генератор фото =====
+// ===== Плагины Tabi 2.0: собственные инструменты и генераторы =====
 const PLUGIN_DEFS = [
   ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
-  ["images", "Картинки", "Внешний генератор фото FLUX (временный плагин), запасной — наш процедурный"],
+  ["images", "Картинки", "Собственный процедурный генератор фото Tabi, запасной — наш процедурный"],
   ["video", "Видео", "Кинематографичный монтаж до 4K: параллакс, плавная камера, туман, зерно и музыка"],
   ["music", "Музыка", "Богатая композиция: куплет, припев, контрмелодия, реверб и ритм"],
   ["voice", "Голос", "Совершенно новый собственный синтезатор Tabi или голос устройства, автоозвучка"],
@@ -1757,32 +1757,27 @@ async function makeImage(prompt) {
   const cityish = /реальн|настоящ|reale|фото города|изображение города|город|пассау|пасау|passau|мюнхен|регенсбург|нюрнберг|аугсбург|берлин|гамбург|париж|лондон/i.test(prompt)
     && !/кот|котик|кошка|кто/i.test(prompt);
   addMessage("user", "Картинка: " + prompt);
-  addMessage("assistant", hero.understoodWho
-    ? "Понял «Кто» как кота. Делаю фото внешним генератором FLUX, это временный плагин, потом будет наш собственный. Мозг Tabi при этом полностью свой…"
-    : cityish
-      ? "Ищу настоящее фото города в открытых источниках Wikimedia/Wikipedia и подпишу источник. Это будет реальное фото, а не генерация…"
-      : "Делаю фото внешним генератором FLUX, это временный плагин, потом будет наш собственный. Мозг Tabi при этом полностью свой…", { noActions: true });
-  try {
-    const data = await api("/api/image", { method: "POST", body: JSON.stringify({ prompt }) });
-    if (!data.image) throw new Error("empty");
-    if (data.real) {
-      addMediaMessage("img", data.image, `Настоящее фото: ${data.title || prompt}. Источник: ${data.source || "Wikimedia / Wikipedia"} — ${data.source_url || ""}. Это реальное фото из открытого источника, не генерация Tabi и не FLUX. Картинка не сохраняется в истории чата, скачай её, если нужна.`);
-    } else {
-      addMediaMessage("img", data.image, "Готово: фото внешнего генератора FLUX (временный плагин), это генерация, а не настоящее фото. Картинка не сохраняется в истории чата, скачай её, если нужна.");
+  addMessage("assistant", cityish
+    ? "Проверяю, не просишь ли ты настоящее фото города из открытого источника. Если нужна генерация — использую наш собственный процедурный генератор."
+    : "Создаю изображение собственным генератором Tabi в браузере. Внешние ИИ-модели не используются.", { noActions: true });
+  if (cityish) {
+    try {
+      const data = await api("/api/image", { method: "POST", body: JSON.stringify({ prompt }) });
+      if (data.real && data.image) {
+        addMediaMessage("img", data.image, "Настоящее фото: " + (data.title || prompt) + ". Источник: " + (data.source || "Wikimedia / Wikipedia") + " — " + (data.source_url || "") + ". Это фотография из открытого источника, не генерация Tabi.");
+        return;
+      }
+    } catch (error) {
+      if (/Настоящее фото .* не нашлось/.test(error.message || "")) {
+        addMessage("assistant", error.message, { noActions: true });
+        return;
+      }
     }
-    return;
-  } catch (error) {
-    if (/Настоящее фото .* не нашлось/.test(error.message || "")) {
-      // Честно: реального фото нет, генерацию за него не выдаём.
-      addMessage("assistant", error.message, { noActions: true });
-      return;
-    }
-    addMessage("assistant", "Внешний генератор фото сейчас не ответил, рисую нашим процедурным генератором: кот главным героем, детальная морда, шерсть, глаза с бликами и усы.", { noActions: true });
   }
   const src = await requestImage(prompt);
   addMediaMessage("img", src, hero.kind === "cat"
-    ? "Готово: наш процедурный кот главным героем, как можно ближе к реальности в нашем масштабе. Картинка не сохраняется в истории чата, скачай её, если нужна."
-    : "Готово: наша процедурная сцена Tabi. Картинка не сохраняется в истории чата, скачай её, если нужна.");
+    ? "Готово: собственное процедурное изображение Tabi с главным объектом в кадре. Это не нейросетевая генерация."
+    : "Готово: собственная процедурная сцена Tabi. Это не нейросетевая генерация. Картинку можно скачать.");
 }
 // ===== Студия Tabi: генератор музыки и генератор видео в браузере =====
 // Композицию и монтаж честно делает сам браузер, без внешних моделей:
@@ -2608,7 +2603,7 @@ $("memory-form").onsubmit = async (event) => {
     const health = await api("/api/health");
     $("status").textContent = health.model_label || "Собственный мозг Tabi 1.5";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.5 · свои браузерные генераторы";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
