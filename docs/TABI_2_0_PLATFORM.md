@@ -17,10 +17,8 @@ This branch adds a first platform layer to the existing Tabi 1.5 codebase. It do
 - Secure the owner account with a unique password, MFA/passkey, secured email, and restricted GitHub/Cloudflare access. No system can promise that money can never be intercepted; this design reduces attack surface but account takeover, provider risk, disputes, and bank fraud remain possible.
 - Feedback is never public immediately. It remains pending until owner approval. Automated moderation is a first-pass deterministic filter, not a perfect classifier.
 
-## Owner account bootstrap
-1. Register and verify access to the intended owner account.
-2. In the authenticated Cloudflare D1 console, run: UPDATE users SET role = 'owner' WHERE email = 'malyuskinyt@gmail.com';
-3. Confirm exactly one row changed, then sign out and sign in again. Do not expose D1 console access or credentials to moderators.
+## Owner account
+The existing verified owner account is already present in D1 with role=owner. Public registration cannot grant owner privileges. Keep the owner role restricted to this account and do not expose D1 console access to moderators.
 
 ## Required Stripe and Cloudflare setup
 Secrets (set with wrangler secret put; never commit):
