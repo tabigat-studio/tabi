@@ -1163,11 +1163,31 @@ async function loadKnowledgeCards() {
     li.className = "moderation-item";
     const title = document.createElement("strong");
     title.textContent = card.title;
+    const content = document.createElement("p");
+    content.textContent = card.content;
     const keywords = document.createElement("p");
     keywords.textContent = "Ключевые слова: " + card.keywords;
     const source = document.createElement("small");
     source.textContent = card.source ? "Проверка: " + card.source : "Источник: внутренняя проверенная запись";
-    li.append(title, keywords, source);
+    const state = document.createElement("small");
+    state.textContent = card.status === "archived" ? "Архив — Tabi не использует эту карточку" : "Активна — Tabi может использовать эту карточку";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.textContent = card.status === "archived" ? "Вернуть в базу" : "Архивировать";
+    action.onclick = async () => {
+      action.disabled = true;
+      try {
+        await api(`/api/admin/knowledge/${card.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: card.status === "archived" ? "approved" : "archived" }),
+        });
+        await loadKnowledgeCards();
+      } catch (error) {
+        action.disabled = false;
+        state.textContent = error.message;
+      }
+    };
+    li.append(title, content, keywords, source, state, action);
     list.appendChild(li);
   }
   if (!data.cards.length) {
