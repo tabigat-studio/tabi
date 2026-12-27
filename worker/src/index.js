@@ -1833,7 +1833,7 @@ async function handle(request, env) {
         return json({ ok: true, cards: rows.results });
       }
       if (path === "/api/admin/knowledge" && request.method === "POST") {
-        const title = String(body.title || "").replace(/<[^>]*>/g, "").replace(/\\s+/g, " ").trim().slice(0, 120);
+        const title = String(body.title || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
         const content = String(body.content || "").replace(/<[^>]*>/g, "").trim().slice(0, 5000);
         const keywords = String(body.keywords || "").replace(/<[^>]*>/g, "").trim().slice(0, 600);
         const source = String(body.source || "").replace(/<[^>]*>/g, "").trim().slice(0, 500);
