@@ -1933,10 +1933,13 @@ async function handle(request, env) {
       if (path === "/api/admin/feedback" && request.method === "GET") {
         const status = ["pending", "approved", "rejected"].includes(url.searchParams.get("status"))
           ? url.searchParams.get("status") : "pending";
+        const category = FEEDBACK_CATEGORIES.includes(url.searchParams.get("category"))
+          ? url.searchParams.get("category") : null;
         const rows = await env.DB.prepare(
           "SELECT f.id, f.message, f.category, f.status, f.moderation_reason, f.created_at, u.display_name " +
-          "FROM feedback f JOIN users u ON u.id = f.user_id WHERE f.status = ? ORDER BY f.created_at ASC LIMIT 100"
-        ).bind(status).all();
+          "FROM feedback f JOIN users u ON u.id = f.user_id " +
+          "WHERE f.status = ? AND (? IS NULL OR f.category = ?) ORDER BY f.created_at ASC LIMIT 100"
+        ).bind(status, category, category).all();
         return json({ ok: true, feedback: rows.results });
       }
       const feedbackMatch = path.match(/^\\/api\\/admin\\/feedback\\/([\\w-]+)$/);
