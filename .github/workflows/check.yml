@@ -1,0 +1,21 @@
+name: Tabi checks
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - feature/tabi-2.0-community-brain
+
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check JavaScript syntax
+        run: npm run check
