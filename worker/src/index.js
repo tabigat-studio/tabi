@@ -1741,6 +1741,7 @@ async function handle(request, env) {
     if (path === "/api/feedback" && request.method === "POST") {
       const checked = moderateFeedback(body.message);
       if (checked.error) return err(400, checked.error);
+      if (FEEDBACK_CATEGORIES.includes(body.category) && body.category !== "other") checked.category = body.category;
       const recent = await env.DB.prepare(
         "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= datetime('now', '-1 day')"
       ).bind(user.id).first();
