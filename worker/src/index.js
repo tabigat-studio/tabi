@@ -66,9 +66,13 @@ function corsHeaders(request) {
 }
 function withCors(request, response) {
   const extra = corsHeaders(request);
-  if (!Object.keys(extra).length) return response;
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
+  headers.set("x-content-type-options", "nosniff");
+  headers.set("x-frame-options", "DENY");
+  headers.set("referrer-policy", "strict-origin-when-cross-origin");
+  headers.set("permissions-policy", "camera=(), geolocation=()");
+  headers.set("strict-transport-security", "max-age=31536000; includeSubDomains");
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
 function sessionCookie(request, token, maxAgeSeconds) {
@@ -1683,12 +1687,18 @@ async function handle(request, env) {
     if (path === "/api/auth/login" && request.method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+      const buckets = [await sha256Hex("email:" + email), await sha256Hex("ip:" + ip)];
+      const limits = await Promise.all(buckets.map((key) => env.DB.prepare("SELECT COUNT(*) AS n FROM auth_rate_limits WHERE bucket_hash = ? AND attempted_at > datetime('now', '-15 minutes')").bind(key).first()));
+      if (limits.some((row) => (row?.n || 0) >= 10)) return err(429, "Слишком много попыток входа. Подожди 15 минут.");
+      for (const key of buckets) await env.DB.prepare("INSERT INTO auth_rate_limits (bucket_hash) VALUES (?)").bind(key).run();
       const user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
       // Одинаковый ответ и похожая работа при неверной почте и пароле.
       const { hash } = await hashPassword(password, user?.password_salt);
       if (!user || !timingSafeEqual(hash, user.password_hash)) return err(401, "Неверная почта или пароль");
       if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
       await env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(nowIso(), user.id).run();
+      for (const key of buckets) await env.DB.prepare("DELETE FROM auth_rate_limits WHERE bucket_hash = ?").bind(key).run();
       const cookie = await startSession(request, env, user.id);
       return json({ ok: true, user: publicUser(user) }, 200, { "set-cookie": cookie });
     }
