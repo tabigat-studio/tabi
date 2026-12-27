@@ -574,7 +574,7 @@ function makeSpeakButton(text) {
 }
 
 
-// ===== Плагины Tabi 1.5: свои инструменты и временный внешний генератор фото =====
+// ===== Плагины Tabi 2.0: собственные инструменты и генераторы =====
 const PLUGIN_DEFS = [
   ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
   ["images", "Картинки", "Собственный процедурный генератор фото Tabi, запасной — наш процедурный"],
@@ -2603,7 +2603,7 @@ $("memory-form").onsubmit = async (event) => {
     const health = await api("/api/health");
     $("status").textContent = health.model_label || "Собственный мозг Tabi 1.5";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.5 · свои браузерные генераторы";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
