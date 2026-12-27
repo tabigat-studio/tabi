@@ -1826,6 +1826,26 @@ async function handle(request, env) {
         ).all();
         return json({ ok: true, announcements: rows.results });
       }
+      if (path === "/api/admin/knowledge" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT id, title, content, keywords, source, status, created_at FROM knowledge_cards ORDER BY updated_at DESC LIMIT 100"
+        ).all();
+        return json({ ok: true, cards: rows.results });
+      }
+      if (path === "/api/admin/knowledge" && request.method === "POST") {
+        const title = String(body.title || "").replace(/<[^>]*>/g, "").replace(/\\s+/g, " ").trim().slice(0, 120);
+        const content = String(body.content || "").replace(/<[^>]*>/g, "").trim().slice(0, 5000);
+        const keywords = String(body.keywords || "").replace(/<[^>]*>/g, "").trim().slice(0, 600);
+        const source = String(body.source || "").replace(/<[^>]*>/g, "").trim().slice(0, 500);
+        if (title.length < 3 || content.length < 20) return err(400, "Нужны заголовок и содержимое не короче 20 символов.");
+        if (!keywords) return err(400, "Добавь хотя бы одно ключевое слово для поиска.");
+        const id = uid();
+        await env.DB.prepare(
+          "INSERT INTO knowledge_cards (id, title, content, keywords, source, status, created_by) VALUES (?, ?, ?, ?, ?, 'approved', ?)"
+        ).bind(id, title, content, keywords, source, user.id).run();
+        await audit(env, user.id, "knowledge_card_create", title);
+        return json({ ok: true, id }, 201);
+      }
       if (path === "/api/admin/users" && request.method === "GET") {
         const rows = await env.DB.prepare(
           "SELECT id, email, display_name, role, status, created_at, last_login_at FROM users ORDER BY created_at LIMIT 200"
