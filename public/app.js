@@ -775,9 +775,11 @@ async function makeSite(prompt) {
 
 // Привычный адрес Tabi — https://tabigat-studio.github.io/tabi/ (GitHub Pages:
 // только статика, без сервера и базы). API и база честно остаются на Worker.
-const API_BASE = location.hostname === "tabigat-studio.github.io"
-  ? "https://tabi.mrmalyuskinyt.workers.dev"
-  : "";
+const API_BASES = {
+  "tabigat-studio.github.io": "https://tabi.mrmalyuskinyt.workers.dev",
+  "tabi-staging.pages.dev": "https://tabi-staging.workers.dev",
+};
+const API_BASE = API_BASES[location.hostname] || "";
 async function api(path, options = {}) {
   const res = await fetch(API_BASE + path, {
     credentials: "include",
@@ -1240,6 +1242,8 @@ function setMode(next) {
   $("tab-login").classList.toggle("active", mode === "login");
   $("tab-register").classList.toggle("active", mode === "register");
   $("name-row").classList.toggle("hidden", mode !== "register");
+  const ownerTokenRow = $("owner-token-row");
+  if (ownerTokenRow) ownerTokenRow.classList.toggle("hidden", mode !== "register" || location.hostname !== "tabi-staging.pages.dev");
   $("auth-submit").textContent = mode === "login" ? "Войти" : "Создать аккаунт";
   $("password").autocomplete = mode === "login" ? "current-password" : "new-password";
 }
@@ -1250,7 +1254,12 @@ $("auth-form").onsubmit = async (event) => {
   $("auth-error").textContent = "";
   try {
     const payload = { email: $("email").value, password: $("password").value };
-    if (mode === "register") payload.display_name = $("name").value;
+    if (mode === "register") {
+      payload.display_name = $("name").value;
+      if (location.hostname === "tabi-staging.pages.dev") {
+        payload.owner_setup_token = $("owner-setup-token")?.value || "";
+      }
+    }
     const data = await api(`/api/auth/${mode}`, { method: "POST", body: JSON.stringify(payload) });
     await showChat(data.user);
   } catch (error) {
