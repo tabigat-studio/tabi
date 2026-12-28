@@ -1623,7 +1623,7 @@ async function handle(request, env) {
       if ((recent?.n || 0) >= 5 && user.role !== "owner") return err(429, "Лимит отзывов: не более 5 за сутки.");
       const id = uid();
       await env.DB.prepare(
-        "INSERT INTO feedback (id, user_id, message, category, status, moderation_reason) VALUES (?, ?, ?, ?, 'pending', ?)"
+        "INSERT INTO feedback (id, user_id, body, category, status, moderation_reason) VALUES (?, ?, ?, ?, 'pending', ?)"
       ).bind(id, user.id, checked.message, checked.category, checked.moderation_reason).run();
       await audit(env, user.id, "feedback_submit", checked.category);
       return json({ ok: true, id, category: checked.category, status: "pending",
@@ -1774,7 +1774,7 @@ async function handle(request, env) {
         const category = FEEDBACK_CATEGORIES.includes(url.searchParams.get("category"))
           ? url.searchParams.get("category") : null;
         const rows = await env.DB.prepare(
-          "SELECT f.id, f.message, f.category, f.status, f.moderation_reason, f.created_at, u.display_name " +
+          "SELECT f.id, f.body AS message, f.category, f.status, f.moderation_reason, f.created_at, u.display_name " +
           "FROM feedback f JOIN users u ON u.id = f.user_id " +
           "WHERE f.status = ? AND (? IS NULL OR f.category = ?) ORDER BY f.created_at ASC LIMIT 100"
         ).bind(status, category, category).all();
@@ -1789,7 +1789,7 @@ async function handle(request, env) {
         const exists = await env.DB.prepare("SELECT id FROM feedback WHERE id = ?").bind(id).first();
         if (!exists) return err(404, "Отзыв не найден.");
         await env.DB.prepare(
-          "UPDATE feedback SET status = COALESCE(?, status), category = COALESCE(?, category), reviewed_at = ?, reviewed_by = ? WHERE id = ?"
+          "UPDATE feedback SET status = COALESCE(?, status), category = COALESCE(?, category), moderated_at = ?, moderated_by = ? WHERE id = ?"
         ).bind(status, category, status ? nowIso() : null, status ? user.id : null, id).run();
         await audit(env, user.id, "moderate_feedback", id);
         return json({ ok: true });
@@ -1801,7 +1801,7 @@ async function handle(request, env) {
         const category = safeAnnouncementCategory(body.category);
         const id = uid();
         await env.DB.prepare(
-          "INSERT INTO announcements (id, created_by, title, body, category, status, published_at) VALUES (?, ?, ?, ?, ?, 'published', ?)"
+          "INSERT INTO announcements (id, author_user_id, title, body, category, status, published_at) VALUES (?, ?, ?, ?, ?, 'published', ?)"
         ).bind(id, user.id, title, message, category, nowIso()).run();
         await audit(env, user.id, "announcement_publish", category);
         return json({ ok: true, id }, 201);
