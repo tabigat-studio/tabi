@@ -20,6 +20,7 @@ Apply migrations only after reviewing migration history and validating the backu
 
 1. `migrations/0002_community.sql`
 2. `migrations/0003_knowledge.sql`
+3. `migrations/0004_community_compat.sql`
 
 Do not rerun or manually paste a migration if Wrangler reports it as already applied. Do not apply `neural/schema.sql` to the production account database: Neural Core metadata belongs in the isolated EU development database.
 
