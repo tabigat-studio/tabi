@@ -1,0 +1,27 @@
+# Isolated Tabi staging environment. Never use this file for production deploys.
+name = "tabi-staging"
+main = "worker/src/index.js"
+compatibility_date = "2026-12-01"
+
+[assets]
+directory = "./public"
+binding = "ASSETS"
+run_worker_first = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tabi-staging"
+database_id = "f6685088-3172-465d-a9a8-16aa7fd317de"
+
+[[d1_databases]]
+binding = "NEURAL_DB"
+database_name = "tabi-neural-core-dev"
+database_id = "6704c33a-aff4-44dd-9a47-f02733340c9f"
+
+[vars]
+OWNER_EMAIL = "malyuskinyt@gmail.com"
+MAX_MESSAGE_CHARS = "4000"
+RATE_LIMIT_PER_MINUTE = "20"
+DAILY_MESSAGE_LIMIT_PER_USER = "50"
+DAILY_IMAGE_LIMIT_PER_USER = "10"
+SESSION_DAYS = "30"
