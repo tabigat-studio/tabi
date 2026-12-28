@@ -3,7 +3,7 @@ import sqlite3
 import tempfile
 import unittest
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[2]
 MIGRATIONS = [
     ROOT / "migrations/0002_community.sql",
     ROOT / "migrations/0003_knowledge.sql",
