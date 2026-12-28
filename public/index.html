@@ -60,6 +60,9 @@
         <label>Пароль
           <input id="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Минимум 10 символов">
         </label>
+        <label id="owner-token-row" class="hidden">Секрет первичной настройки владельца (только staging)
+          <input id="owner-setup-token" type="password" autocomplete="off" maxlength="256" placeholder="Токен владельца">
+        </label>
         <button class="primary wide" type="submit" id="auth-submit">Войти</button>
         <p id="auth-error" class="error" role="alert"></p>
       </form>
