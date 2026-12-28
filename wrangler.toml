@@ -30,6 +30,5 @@ OWNER_EMAIL = "malyuskinyt@gmail.com"
 # Лимиты обычным пользователям; у владельца лимита нет.
 MAX_MESSAGE_CHARS = "4000"
 RATE_LIMIT_PER_MINUTE = "20"
-DAILY_MESSAGE_LIMIT_PER_USER = "50"
 DAILY_IMAGE_LIMIT_PER_USER = "10"
 SESSION_DAYS = "30"

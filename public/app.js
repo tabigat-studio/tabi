@@ -1068,6 +1068,18 @@ async function loadMemories() {
   for (const memory of data.memories) {
     const li = document.createElement("li");
     li.textContent = memory.body;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "✕";
+    remove.setAttribute("aria-label", "Удалить запись памяти");
+    remove.onclick = async () => {
+      if (!window.confirm("Удалить эту запись из памяти?")) return;
+      try {
+        await api(`/api/memories/${memory.id}`, { method: "DELETE" });
+        await loadMemories();
+      } catch (error) { window.alert(error.message); }
+    };
+    li.appendChild(remove);
     list.appendChild(li);
   }
 }

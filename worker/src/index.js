@@ -2,6 +2,8 @@ import { FEEDBACK_CATEGORIES, moderateFeedback, safeAnnouncementCategory } from 
 import { findBestKnowledgeCard } from "./semantic.js";
 import { PLAN_CATALOG } from "./plans.js";
 import { getNeuralCoreStatus } from "./neural.js";
+import { assignPlan, checkEvent, consumeMessage } from "./quota.js";
+import { hitThrottle } from "./throttle.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
 // Генерация изображений, музыки, видео и речи выполняется собственным кодом Tabi в браузере.
@@ -56,10 +58,17 @@ function randomToken() {
   return b64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 const PAGES_ORIGIN = "https://tabigat-studio.github.io";
-function corsHeaders(request) {
-  if (request.headers.get("origin") !== PAGES_ORIGIN) return {};
+// Frontends on another hostname: GitHub Pages plus ALLOWED_ORIGINS from the config.
+function isAllowedOrigin(origin, env) {
+  if (!origin) return false;
+  if (origin === PAGES_ORIGIN) return true;
+  return String(env?.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim()).includes(origin);
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin");
+  if (!isAllowedOrigin(origin, env)) return {};
   return {
-    "access-control-allow-origin": PAGES_ORIGIN,
+    "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
     "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "content-type",
@@ -68,18 +77,19 @@ function corsHeaders(request) {
     "vary": "Origin",
   };
 }
-function withCors(request, response) {
-  const extra = corsHeaders(request);
+function withCors(request, response, env) {
+  const extra = corsHeaders(request, env);
   if (!Object.keys(extra).length) return response;
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
-function sessionCookie(request, token, maxAgeSeconds) {
+function sessionCookie(request, env, token, maxAgeSeconds) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
   // С привычного адреса GitHub Pages сессия межсайтовая: только для этого
   // разрешённого origin нужен SameSite=None; Secure. В остальных случаях Lax.
-  const crossSite = request.headers.get("origin") === PAGES_ORIGIN;
+  const origin = request.headers.get("origin");
+  const crossSite = origin !== new URL(request.url).origin && isAllowedOrigin(origin, env);
   const sameSite = crossSite ? "SameSite=None; Secure" : "SameSite=Lax";
   return `tabigat_session=${token}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAgeSeconds}${secure && !crossSite ? secure : ""}`;
 }
@@ -109,7 +119,7 @@ async function startSession(request, env, userId) {
   const expires = new Date(Date.now() + days * 86400000).toISOString();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
     .bind(uid(), userId, await sha256Hex(token), expires).run();
-  return sessionCookie(request, token, days * 86400);
+  return sessionCookie(request, env, token, days * 86400);
 }
 const publicUser = (u) => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, status: u.status });
 async function audit(env, actorId, action, target) {
@@ -1498,17 +1508,17 @@ export default {
     try {
       const url = new URL(request.url);
       const origin = request.headers.get("origin");
-      if (url.pathname.startsWith("/api/") && origin && origin !== url.origin && origin !== PAGES_ORIGIN) {
+      if (url.pathname.startsWith("/api/") && origin && origin !== url.origin && !isAllowedOrigin(origin, env)) {
         return err(403, "Этот адрес не разрешён для Tabi API");
       }
       if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
-        if (origin !== PAGES_ORIGIN) return err(403, "Этот адрес не разрешён для Tabi API");
-        return withCors(request, new Response(null, { status: 204 }));
+        if (!isAllowedOrigin(origin, env)) return err(403, "Этот адрес не разрешён для Tabi API");
+        return withCors(request, new Response(null, { status: 204 }), env);
       }
-      return withCors(request, await handle(request, env));
+      return withCors(request, await handle(request, env), env);
     } catch (error) {
       console.error('tabi_error', String(error?.stack || error));
-      return withCors(request, err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз'));
+      return withCors(request, err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз'), env);
     }
   },
 };
@@ -1571,6 +1581,8 @@ async function handle(request, env) {
       if (!validEmail(email)) return err(400, "Некорректная почта");
       if (!name) return err(400, "Укажи имя");
       if (password.length < 10) return err(400, "Пароль минимум 10 символов");
+      const ip = request.headers.get("cf-connecting-ip") || "unknown";
+      if (await hitThrottle(env.DB, `register:${ip}`, 5, 3600)) return err(429, "Слишком много регистраций, попробуй позже");
       const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
       if (exists) return err(409, "Аккаунт с этой почтой уже есть");
       const { hash, salt } = await hashPassword(password);
@@ -1595,6 +1607,11 @@ async function handle(request, env) {
     if (path === "/api/auth/login" && request.method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const ip = request.headers.get("cf-connecting-ip") || "unknown";
+      if (await hitThrottle(env.DB, `login:${ip}:${await sha256Hex(email)}`, 10, 900)
+          || await hitThrottle(env.DB, `login-ip:${ip}`, 50, 900)) {
+        return err(429, "Слишком много попыток входа, подожди 15 минут");
+      }
       const user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
       // Одинаковый ответ и похожая работа при неверной почте и пароле.
       const { hash } = await hashPassword(password, user?.password_salt);
@@ -1607,7 +1624,7 @@ async function handle(request, env) {
     if (path === "/api/auth/logout" && request.method === "POST") {
       const token = readCookie(request, "tabigat_session");
       if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
-      return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
+      return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, env, "", 0) });
     }
 
     const user = await currentUser(request, env);
@@ -1682,14 +1699,6 @@ async function handle(request, env) {
           "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > datetime('now', '-1 minute')"
         ).bind(user.id).first();
         if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
-        const dailyLimit = parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50;
-        const today = await env.DB.prepare(
-          `SELECT (SELECT COUNT(*) FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now'))
-                + (SELECT COUNT(*) FROM audit_events WHERE actor_user_id = ? AND action = 'chat_regenerate' AND date(created_at) = date('now')) AS n`
-        ).bind(user.id, user.id).first();
-        if ((today?.n || 0) >= dailyLimit) {
-          return err(429, `Дневной лимит сообщений исчерпан: ${dailyLimit} в сутки. Он нужен, чтобы бесплатного лимита Cloudflare хватило всем. Попробуй завтра после 00:00 UTC.`);
-        }
       }
 
       let convId = String(body.conversation_id || "");
@@ -1698,7 +1707,17 @@ async function handle(request, env) {
         const conv = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND user_id = ?")
           .bind(convId, user.id).first();
         if (!conv) return err(404, "Чат не найден");
-      } else {
+      }
+      // Квота тарифа: списывается атомарно, поэтому параллельные запросы её не обходят.
+      if (user.role !== "owner") {
+        const quota = await consumeMessage(env.DB, user.id);
+        if (!quota.allowed) {
+          return err(429, quota.limit === null
+            ? "Для твоего тарифа лимит сообщений ещё не настроен. Напиши владельцу."
+            : `Лимит сообщений исчерпан: ${quota.limit} ${quota.superSaturday ? "на Super Saturday" : "в сутки"}.`);
+        }
+      }
+      if (!convId) {
         convId = uid();
         await env.DB.prepare("INSERT INTO conversations (id, user_id, title) VALUES (?, ?, ?)")
           .bind(convId, user.id, text.slice(0, 60)).run();
@@ -1769,6 +1788,13 @@ async function handle(request, env) {
       const id = uid();
       await env.DB.prepare("INSERT INTO memories (id, user_id, body) VALUES (?, ?, ?)").bind(id, user.id, text).run();
       return json({ ok: true, id }, 201);
+    }
+
+    const memoryMatch = path.match(/^\/api\/memories\/([\w-]+)$/);
+    if (memoryMatch && request.method === "DELETE") {
+      const removed = await env.DB.prepare("DELETE FROM memories WHERE id = ? AND user_id = ? RETURNING id")
+        .bind(memoryMatch[1], user.id).first();
+      return removed ? json({ ok: true }) : err(404, "Запись памяти не найдена");
     }
 
     // --- Модерация: только владелец ---
@@ -1858,6 +1884,35 @@ async function handle(request, env) {
           "SELECT id, email, display_name, role, status, created_at, last_login_at FROM users ORDER BY created_at LIMIT 200"
         ).all();
         return json({ ok: true, users: rows.results });
+      }
+      const planMatch = path.match(/^\/api\/admin\/users\/([\w-]+)\/subscription$/);
+      if (planMatch && request.method === "POST") {
+        const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(planMatch[1]).first();
+        if (!target) return err(404, "Пользователь не найден");
+        const result = await assignPlan(env.DB, {
+          userId: target.id, planId: String(body.plan_id || ""), endsAt: body.ends_at, assignedBy: user.id,
+        });
+        if (result.error) return err(400, result.error);
+        await audit(env, user.id, "assign_plan", `${target.id}:${result.planId}`);
+        return json({ ok: true, ...result }, 201);
+      }
+      if (path === "/api/admin/super-saturday" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT event_date, country, timezone, holiday_note, created_at FROM super_saturday_events ORDER BY event_date DESC LIMIT 60"
+        ).all();
+        return json({ ok: true, events: rows.results });
+      }
+      if (path === "/api/admin/super-saturday" && request.method === "POST") {
+        const checked = checkEvent(body);
+        if (checked.error) return err(400, checked.error);
+        const e = checked.event;
+        const saved = await env.DB.prepare(
+          "INSERT INTO super_saturday_events (event_date, month, country, timezone, holiday_note, confirmed_by) " +
+          "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING event_date"
+        ).bind(e.date, e.month, e.country, e.timezone, e.note, user.id).first();
+        if (!saved) return err(409, "На этот месяц событие уже подтверждено.");
+        await audit(env, user.id, "super_saturday_confirm", e.date);
+        return json({ ok: true, event: e }, 201);
       }
       const adminMatch = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (adminMatch && request.method === "PATCH") {

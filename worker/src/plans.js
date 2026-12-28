@@ -4,8 +4,8 @@ export const PLAN_CATALOG = Object.freeze({
   free: Object.freeze({ id:"free", name:"Free", priceEUR:0, billing:"free", description:"Бесплатный базовый доступ к Tabi.", dailyMessages:27, superSaturdayMessages:163, seatsIncluded:1 }),
   basic: Object.freeze({ id:"basic", name:"Basic", priceEUR:5, billing:"monthly", description:"Базовый доступ к Tabi. Ограниченные функции и лимиты.", dailyMessages:null, superSaturdayMessages:221, seatsIncluded:1 }),
   plus: Object.freeze({ id:"plus", name:"Plus", priceEUR:21, billing:"monthly", description:"Больше возможностей и увеличенные лимиты.", dailyMessages:null, superSaturdayMessages:null, seatsIncluded:1 }),
-  pro: Object.freeze({ id:"pro", name:"Pro", priceEUR:50, billing:"monthly", description:"Расширенные функции и высокие лимиты.", dailyMessages:567, superSaturdayMessages:678, seatsIncluded:1 }),
-  max: Object.freeze({ id:"max", name:"Max", priceEUR:100, billing:"monthly", description:"Максимальные возможности для индивидуального пользователя.", dailyMessages:1111, superSaturdayMessages:10000, seatsIncluded:1 }),
+  pro: Object.freeze({ id:"pro", name:"Pro", priceEUR:50, billing:"monthly", description:"Расширенные функции и высокие лимиты.", dailyMessages:567, weeklyMessages:3969, superSaturdayMessages:678, seatsIncluded:1 }),
+  max: Object.freeze({ id:"max", name:"Max", priceEUR:100, billing:"monthly", description:"Максимальные возможности для индивидуального пользователя.", dailyMessages:1111, weeklyMessages:7777, superSaturdayMessages:10000, seatsIncluded:1 }),
   business: Object.freeze({ id:"business", name:"Business", priceEUR:500, billing:"monthly", description:"Тариф для компаний, команд и организаций.", dailyMessages:null, superSaturdayMessages:null, seatsIncluded:10 }),
 });
 
