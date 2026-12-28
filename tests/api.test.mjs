@@ -130,3 +130,15 @@ test("approved weekly limits never undercut the approved daily limits", async ()
     if (plan.weeklyMessages) assert.ok(plan.dailyMessages * 7 <= plan.weeklyMessages, plan.id);
   }
 });
+
+test("the per-minute limit forgets messages older than a minute", async () => {
+  const env = makeEnv();
+  env.RATE_LIMIT_PER_MINUTE = "2";
+  const user = await register(env, "minute@example.test");
+  const send = () => call(env, "POST", "/api/chat", { cookie: user.cookie, body: { message: "2+2" } });
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 200);
+  assert.equal((await send()).status, 429);
+  env.DB.sqlite.exec("UPDATE messages SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 minutes')");
+  assert.equal((await send()).status, 200);
+});

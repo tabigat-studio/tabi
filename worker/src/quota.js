@@ -56,10 +56,13 @@ export async function assignPlan(db, { userId, planId, endsAt, assignedBy, now =
   }
   const iso = now.toISOString();
   // Close the current period first so the history stays unambiguous.
-  await db.prepare("UPDATE subscriptions SET ends_at = ? WHERE user_id = ? AND (ends_at IS NULL OR ends_at > ?)")
-    .bind(iso, userId, iso).run();
-  await db.prepare("INSERT INTO subscriptions (id, user_id, plan_id, starts_at, ends_at, assigned_by) VALUES (?, ?, ?, ?, ?, ?)")
-    .bind(crypto.randomUUID(), userId, planId, iso, end, assignedBy).run();
+  // batch() is one transaction: the old period is never closed without the new one.
+  await db.batch([
+    db.prepare("UPDATE subscriptions SET ends_at = ? WHERE user_id = ? AND (ends_at IS NULL OR ends_at > ?)")
+      .bind(iso, userId, iso),
+    db.prepare("INSERT INTO subscriptions (id, user_id, plan_id, starts_at, ends_at, assigned_by) VALUES (?, ?, ?, ?, ?, ?)")
+      .bind(crypto.randomUUID(), userId, planId, iso, end, assignedBy),
+  ]);
   return { planId, endsAt: end };
 }
 

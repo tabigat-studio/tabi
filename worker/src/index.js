@@ -1644,7 +1644,7 @@ async function handle(request, env) {
       if (checked.error) return err(400, checked.error);
       if (FEEDBACK_CATEGORIES.includes(body.category) && body.category !== "other") checked.category = body.category;
       const recent = await env.DB.prepare(
-        "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= datetime('now', '-1 day')"
+        "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"
       ).bind(user.id).first();
       if ((recent?.n || 0) >= 5 && user.role !== "owner") return err(429, "Лимит отзывов: не более 5 за сутки.");
       const id = uid();
@@ -1696,7 +1696,7 @@ async function handle(request, env) {
       if (user.role !== "owner") {
         const limit = parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20;
         const recent = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > datetime('now', '-1 minute')"
+          "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute')"
         ).bind(user.id).first();
         if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
       }

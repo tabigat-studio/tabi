@@ -21,5 +21,14 @@ export function createDb() {
     };
     return { ...bound([]), bind: (...args) => bound(args) };
   };
-  return { sqlite, prepare };
+  const batch = async (statements) => {
+    sqlite.exec("BEGIN");
+    try {
+      const results = [];
+      for (const statement of statements) results.push(await statement.run());
+      sqlite.exec("COMMIT");
+      return results;
+    } catch (error) { sqlite.exec("ROLLBACK"); throw error; }
+  };
+  return { sqlite, prepare, batch };
 }
