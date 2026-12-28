@@ -777,7 +777,7 @@ async function makeSite(prompt) {
 // только статика, без сервера и базы). API и база честно остаются на Worker.
 const API_BASES = {
   "tabigat-studio.github.io": "https://tabi.mrmalyuskinyt.workers.dev",
-  "tabi-staging.pages.dev": "https://tabi-staging.workers.dev",
+  "tabi-staging.pages.dev": "https://tabi-staging.mrmalyuskinyt.workers.dev",
 };
 const API_BASE = API_BASES[location.hostname] || "";
 async function api(path, options = {}) {
