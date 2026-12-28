@@ -1574,7 +1574,16 @@ async function handle(request, env) {
       const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
       if (exists) return err(409, "Аккаунт с этой почтой уже есть");
       const { hash, salt } = await hashPassword(password);
-      const role = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase() ? "owner" : "user";
+      const isOwnerAddress = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase();
+      const bootstrapToken = String(body.owner_setup_token || "");
+      const ownerBootstrapAllowed = Boolean(
+        isOwnerAddress && env.OWNER_SETUP_TOKEN &&
+        timingSafeEqual(bootstrapToken, env.OWNER_SETUP_TOKEN)
+      );
+      if (isOwnerAddress && !ownerBootstrapAllowed) {
+        return err(403, "Для первичной регистрации владельца требуется секретный токен настройки.");
+      }
+      const role = ownerBootstrapAllowed ? "owner" : "user";
       const id = uid();
       await env.DB.prepare(
         "INSERT INTO users (id, email, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, ?)"
