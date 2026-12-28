@@ -4,12 +4,21 @@ This checklist is deliberately staged. A passing CI run does not mean the produc
 
 ## 1. Before production
 
+## Staging environment provisioned — 28.12.2026
+
+- Staging D1: `tabi-staging` (EU jurisdiction, isolated from production).
+- Staging API Worker: `tabi-staging`, deployed from the reviewed feature branch; workers.dev endpoint: `https://tabi-staging.mrmalyuskinyt.workers.dev`.
+- Staging DB schema was initialized from migrations 0001–0004 through the Cloudflare D1 API. This was an explicit schema bootstrap, not a Wrangler migration run; migration bookkeeping must be reconciled before using `wrangler d1 migrations apply` against this already-initialized database.
+- The API Worker currently has no static-assets bundle. The staging frontend is not deployed or connected; production Pages continues to use the production API.
+- Staging database contains no copied production users, conversations, messages, memories, or feedback. Use test-only accounts and data.
+- The staging workers.dev endpoint is publicly reachable. Do not enter real personal data or reuse production passwords. Disable public access when staging tests are complete.
+
 - [ ] Review the complete PR diff and confirm the target is `main`.
 - [ ] Confirm the GitHub Actions run for the exact PR head is green.
 - [ ] Confirm the production D1 database is `tabigat-ai-db`; do not point staging migrations at it.
 - [ ] Inspect the production migration history with `wrangler d1 migrations list tabigat-ai-db --remote`.
 - [ ] Take and verify a restorable backup/export of production D1 before any schema change.
-- [ ] Deploy the branch to a separate staging Worker with a separate D1 database and test accounts.
+- [x] Deploy the API branch to a separate staging Worker with a separate EU D1 database (API-only; frontend still pending).
 - [ ] Verify login, logout, personal chat isolation, memory isolation, feedback submission, owner-only moderation, announcements, knowledge-card lifecycle, and unknown-query abstention.
 - [ ] Verify the procedural image, music, video, and voice tools in supported mobile and desktop browsers.
 - [ ] Confirm the production Worker no longer requires the legacy `AI` binding before removing it from the deployed configuration.
