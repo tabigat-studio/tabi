@@ -35,6 +35,18 @@ A null quota in worker/src/plans.js means it has not been approved. It must not 
 
 ## Implementation status
 
-The current branch adds a plan catalog and calendar helper with tests. It does NOT yet provide payment checkout, recurring billing, invoices, refunds, cancellation, a payment-provider integration, persistent subscription state, a customer portal, admin plan assignment, server-side quota enforcement, country selection, or an authoritative holiday calendar.
+Implemented on this branch (not deployed):
 
-The prices are the agreed product catalog, not proof that paid subscriptions can already be purchased. Do not advertise checkout as live.
+- The server enforces daily quotas with an atomic counter. A user without a subscription is on Free (27/day). The owner account has no quota.
+- The owner can assign Free, Pro or Max: `POST /api/admin/users/:id/subscription` with `{ "plan_id": "pro", "ends_at": "2027-02-01T00:00:00Z" }`. Rows are kept as history. Basic, Plus and Business are rejected until their daily limits are approved.
+- The owner confirms each Super Saturday: `POST /api/admin/super-saturday` with `{ "date": "2027-01-16", "country": "DE", "timezone": "Europe/Berlin" }`. The event limit is a separate total for that date. Without a confirmed event, normal limits apply.
+
+Not implemented: payment checkout, billing, refunds, self-service cancellation, per-user country selection, an authoritative holiday calendar, Business seats, Team Brain, tool usage accounting.
+
+## Open decisions for the owner
+
+1. Daily limits for Basic, Plus, Business; Super Saturday limits for Plus and Business.
+2. When both the second and fourth Saturday are free, which one is chosen.
+3. One event date for everyone, or a date per user's country (currently: one per month).
+4. When a day starts for normal limits (currently 00:00 UTC).
+5. Weekly limits (Pro 3,969, Max 7,777) equal 7 × daily, so daily limits already keep them on normal days. This assumes Super Saturday messages do not count towards the week: otherwise Max could never reach 10,000.
