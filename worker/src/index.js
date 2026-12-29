@@ -59,7 +59,7 @@ function corsHeaders(request) {
     "access-control-allow-origin": PAGES_ORIGIN,
     "access-control-allow-credentials": "true",
     "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type, authorization",
     "access-control-expose-headers": "x-conversation-id",
     "access-control-max-age": "86400",
     "vary": "Origin",
@@ -90,8 +90,15 @@ function readCookie(request, name) {
 }
 const validEmail = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254;
 
+// Safari blocks the cross-site cookie, so the GitHub Pages frontend sends the
+// same session token in the Authorization header.
+function sessionToken(request) {
+  const bearer = /^Bearer ([\w-]{20,100})$/.exec(request.headers.get("authorization") || "");
+  return bearer ? bearer[1] : readCookie(request, "tabigat_session");
+}
+
 async function currentUser(request, env) {
-  const token = readCookie(request, "tabigat_session");
+  const token = sessionToken(request);
   if (!token || !env.DB) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.email, u.display_name, u.role, u.status, s.expires_at
@@ -106,7 +113,7 @@ async function startSession(request, env, userId) {
   const expires = new Date(Date.now() + days * 86400000).toISOString();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
     .bind(uid(), userId, await sha256Hex(token), expires).run();
-  return sessionCookie(request, token, days * 86400);
+  return { token, cookie: sessionCookie(request, token, days * 86400) };
 }
 const publicUser = (u) => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, status: u.status });
 async function audit(env, actorId, action, target) {
@@ -1676,8 +1683,8 @@ async function handle(request, env) {
         "INSERT INTO users (id, email, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, ?)"
       ).bind(id, email, name, hash, salt, role).run();
       await audit(env, id, "register", email);
-      const cookie = await startSession(request, env, id);
-      return json({ ok: true, user: { id, email, display_name: name, role, status: "active" } }, 201, { "set-cookie": cookie });
+      const { token, cookie } = await startSession(request, env, id);
+      return json({ ok: true, user: { id, email, display_name: name, role, status: "active" }, ...(request.headers.get("origin") === PAGES_ORIGIN ? { session_token: token } : {}) }, 201, { "set-cookie": cookie });
     }
     if (path === "/api/auth/login" && request.method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();
@@ -1688,11 +1695,11 @@ async function handle(request, env) {
       if (!user || !timingSafeEqual(hash, user.password_hash)) return err(401, "Неверная почта или пароль");
       if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
       await env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(nowIso(), user.id).run();
-      const cookie = await startSession(request, env, user.id);
-      return json({ ok: true, user: publicUser(user) }, 200, { "set-cookie": cookie });
+      const { token, cookie } = await startSession(request, env, user.id);
+      return json({ ok: true, user: publicUser(user), ...(request.headers.get("origin") === PAGES_ORIGIN ? { session_token: token } : {}) }, 200, { "set-cookie": cookie });
     }
     if (path === "/api/auth/logout" && request.method === "POST") {
-      const token = readCookie(request, "tabigat_session");
+      const token = sessionToken(request);
       if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
       return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
     }
