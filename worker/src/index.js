@@ -72,7 +72,7 @@ function corsHeaders(request, env) {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
     "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-headers": "content-type, authorization",
     "access-control-expose-headers": "x-conversation-id",
     "access-control-max-age": "86400",
     "vary": "Origin",
@@ -104,8 +104,15 @@ function readCookie(request, name) {
 }
 const validEmail = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254;
 
+// Safari blocks the cross-site cookie, so the GitHub Pages frontend sends the
+// same session token in the Authorization header.
+function sessionToken(request) {
+  const bearer = /^Bearer ([\w-]{20,100})$/.exec(request.headers.get("authorization") || "");
+  return bearer ? bearer[1] : readCookie(request, "tabigat_session");
+}
+
 async function currentUser(request, env) {
-  const token = readCookie(request, "tabigat_session");
+  const token = sessionToken(request);
   if (!token || !env.DB) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.email, u.display_name, u.role, u.status, s.expires_at
