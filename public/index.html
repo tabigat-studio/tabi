@@ -7,15 +7,20 @@
 <meta name="description" content="Tabi — свой ИИ Tabigat Studio: программирование, тексты, картинки, видео, музыку и голос.">
 <link rel="stylesheet" href="style.css">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="tabi-logo.webp">
+<link rel="icon" href="tabi-app-icon.svg">
 <meta name="theme-color" content="#050b1c">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tabi — Tabigat Studio">
+<meta property="og:description" content="Собственный проект Tabigat Studio: знания, личная память и инструменты для творчества.">
+<meta property="og:image" content="https://tabigat-studio.github.io/tabi/tabi-wordmark.svg">
+<meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
 <div class="ambient" aria-hidden="true"><span class="orb orb-a"></span><span class="orb orb-b"></span><span class="grid-fade"></span></div>
 
 <header class="topbar">
   <a class="brand" href="./" aria-label="Tabi, главная">
-    <span class="brand-mark"><img src="tabi-logo.webp" alt="" width="44" height="44"></span>
+    <span class="brand-mark"><img src="tabi-app-icon.svg" alt="" width="44" height="44"></span>
     <span class="brand-text"><strong>Tabi</strong><small>Tabigat Studio</small></span>
   </a>
   <div id="status" class="status"><span class="status-dot" aria-hidden="true"></span>Проверяю подключение…</div>
@@ -29,9 +34,9 @@
   <section id="auth" class="auth-shell">
     <div class="auth-hero">
       <span class="eyebrow">Свой ИИ · Tabigat Studio</span>
-      <img class="hero-logo" src="tabi-logo.webp" alt="Логотип Tabi" width="132" height="132">
+      <img class="hero-logo" src="tabi-app-icon.svg" alt="Логотип Tabi" width="132" height="132">
       <h1>Tabi</h1>
-      <p class="hero-lead">Собственный ИИ со своим мозгом 1.5: код, тексты, фото внешним генератором, видео, музыка, голос, сайты и плагины.</p>
+      <p class="hero-lead">Собственный ИИ Tabigat Studio: свой движок знаний, память, рассуждения, изображения, музыка, видео и голос.</p>
       <ul class="feature-row" aria-label="Возможности Tabi">
         <li>Код</li><li>Картинки</li><li>Видео</li><li>Музыка</li><li>Голос</li><li>Память</li>
       </ul>
@@ -55,6 +60,9 @@
         <label>Пароль
           <input id="password" type="password" autocomplete="current-password" required minlength="10" placeholder="Минимум 10 символов">
         </label>
+        <label id="owner-token-row" class="hidden">Секрет первичной настройки владельца (только staging)
+          <input id="owner-setup-token" type="password" autocomplete="off" maxlength="256" placeholder="Токен владельца">
+        </label>
         <button class="primary wide" type="submit" id="auth-submit">Войти</button>
         <p id="auth-error" class="error" role="alert"></p>
       </form>
@@ -65,7 +73,7 @@
     <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
     <aside id="sidebar" class="sidebar" aria-label="Чаты и память">
       <div class="side-brand">
-        <img src="tabi-logo.webp" alt="" width="40" height="40">
+        <img src="tabi-app-icon.svg" alt="" width="40" height="40">
         <div><strong>Tabi</strong><small>Tabigat Studio</small></div>
         <button id="sidebar-close" type="button" class="icon-btn side-close" aria-label="Закрыть меню">×</button>
       </div>
@@ -82,11 +90,78 @@
           <button type="submit" class="ghost-btn">Запомнить</button>
         </form>
       </div>
+      <div class="side-section">
+        <h2>Мой тариф</h2>
+        <p id="plan-usage" class="community-hint"></p>
+        <ul id="plan-list"></ul>
+      </div>
+      <section id="community" class="side-section community-section">
+        <h2>Super Saturday</h2>
+        <p class="community-hint">Объявления Tabigat Studio для всех пользователей.</p>
+        <ul id="announcements" class="announcement-list"></ul>
+        <details class="feedback-details">
+          <summary>Оставить отзыв</summary>
+          <form id="feedback-form" class="community-form">
+            <select id="feedback-category" aria-label="Категория отзыва">
+              <option value="other">Определить автоматически</option>
+              <option value="positive">Положительный отзыв</option>
+              <option value="negative">Отрицательный отзыв</option>
+              <option value="bug">Ошибка в игре или приложении</option>
+              <option value="suggestion">Предложение</option>
+              <option value="question">Вопрос</option>
+            </select>
+            <textarea id="feedback-message" maxlength="1200" rows="3" placeholder="Напиши отзыв или сообщи об ошибке…" required></textarea>
+            <button type="submit" class="primary wide">Отправить владельцу</button>
+            <p id="feedback-status" class="community-hint" aria-live="polite">Отзывы проходят строгую проверку и не публикуются автоматически.</p>
+          </form>
+        </details>
+      </section>
       <div id="admin" class="side-section hidden">
-        <h2>Модерация</h2>
+        <h2>Панель владельца</h2>
+        <h3>Очередь отзывов</h3>
+        <select id="feedback-queue-status" aria-label="Статус отзывов">
+          <option value="pending">Ожидают проверки</option>
+          <option value="approved">Принятые</option>
+          <option value="rejected">Отклонённые</option>
+        </select>
+        <select id="feedback-filter" aria-label="Фильтр отзывов">
+          <option value="">Все категории</option>
+          <option value="positive">Хорошие отзывы</option>
+          <option value="negative">Плохие отзывы и критика</option>
+          <option value="bug">Ошибки в игре</option>
+          <option value="suggestion">Предложения</option>
+          <option value="question">Вопросы</option>
+          <option value="other">Другие</option>
+        </select>
+        <ul id="admin-feedback" class="moderation-list"></ul>
+        <h3>Проверенные знания Tabi</h3>
+        <p class="community-hint">Добавляй только проверенные факты и инструкции. Tabi будет искать их в ответах.</p>
+        <form id="knowledge-form" class="community-form">
+          <input id="knowledge-title" maxlength="120" placeholder="Тема карточки" required>
+          <textarea id="knowledge-content" maxlength="5000" rows="4" placeholder="Проверенное объяснение или факт…" required></textarea>
+          <input id="knowledge-keywords" maxlength="600" placeholder="Ключевые слова через запятую" required>
+          <input id="knowledge-source" maxlength="500" placeholder="Источник или способ проверки">
+          <button type="submit" class="primary wide">Добавить в мозг Tabi</button>
+          <p id="knowledge-status" class="community-hint" aria-live="polite"></p>
+        </form>
+        <ul id="knowledge-cards" class="moderation-list"></ul>
+        <h3>Новое объявление для всех</h3>
+        <form id="announcement-form" class="community-form">
+          <input id="announcement-title" maxlength="100" placeholder="Например: Super Saturday" required>
+          <select id="announcement-category">
+            <option value="event">Событие</option>
+            <option value="news">Новость</option>
+            <option value="update">Обновление</option>
+            <option value="maintenance">Технические работы</option>
+          </select>
+          <textarea id="announcement-body" maxlength="1800" rows="3" placeholder="Что увидят все пользователи…" required></textarea>
+          <button type="submit" class="primary wide">Опубликовать всем</button>
+          <p id="announcement-status" class="community-hint" aria-live="polite"></p>
+        </form>
+        <h3>Пользователи</h3>
         <ul id="admin-users"></ul>
       </div>
-      <p class="side-note">Собственный мозг Tabi 1.5 · внешний только генератор фото</p>
+      <p class="side-note">Tabi 2.0 · собственная разработка Tabigat Studio</p>
     </aside>
 
     <div class="chatbox">
@@ -94,10 +169,11 @@
         <button id="sidebar-open" type="button" class="icon-btn" aria-label="Открыть чаты">☰</button>
         <div class="chat-title">
           <strong>Tabi</strong>
-          <span id="model-label">Собственный мозг Tabi 1.5 · внешний только генератор фото</span>
+          <span id="model-label">Tabi 2.0 · собственный мозг и инструменты Tabigat Studio</span>
         </div>
         <button id="settings-open" type="button" class="ghost-btn settings-btn" aria-label="Открыть настройки голоса и студии">Настройки</button>
       </div>
+      <div id="announcement-banner" class="announcement-banner hidden" aria-live="polite"></div>
 
       <div id="messages" aria-live="polite"></div>
       <div id="suggestions" class="suggestions hidden" aria-label="Примеры вопросов"></div>
@@ -224,7 +300,7 @@
           <div><h3 id="plugins-title">Плагины Tabi</h3><p>Собственные инструменты Tabi. Выключенный плагин честно не работает.</p></div>
         </div>
         <div id="plugins-list" class="plugins-list"></div>
-        <p class="voice-hint">Плагины живут в коде Tabi и браузере. Внешний только генератор фото FLUX, это временный плагин, потом будет наш собственный; запасной процедурный генератор наш.</p>
+        <p class="voice-hint">Инструменты Tabi работают на собственном коде Tabigat Studio в браузере. Внешние генеративные модели и AI API не используются.</p>
       </section>
     </section>
 

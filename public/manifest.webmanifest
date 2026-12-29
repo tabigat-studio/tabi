@@ -9,9 +9,9 @@
   "lang": "ru",
   "icons": [
     {
-      "src": "tabi-logo.webp",
-      "sizes": "512x512",
-      "type": "image/webp",
+      "src": "tabi-app-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
       "purpose": "any"
     }
   ]

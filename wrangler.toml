@@ -9,11 +9,7 @@ directory = "./public"
 binding = "ASSETS"
 run_worker_first = true
 
-# Собственный мозг Tabi 1.5 живёт в коде Worker и браузера, без внешних
-# моделей для текста. По решению Даниэля временно подключён внешний
-# генератор фото FLUX как плагин; потом будет наш собственный.
-[ai]
-binding = "AI"
+# Собственный мозг и процедурные медиа-инструменты Tabi работают без внешних AI API.
 
 # База памяти и аккаунтов. Секретов здесь нет.
 [[d1_databases]]
@@ -22,12 +18,17 @@ database_name = "tabigat-ai-db"
 database_id = "3103baf1-982a-48bd-adc7-1b0a5f21c98a"
 migrations_dir = "migrations"
 
+# Изолированная EU-база метаданных собственного Neural Core (пока без обученных весов).
+[[d1_databases]]
+binding = "NEURAL_DB"
+database_name = "tabi-neural-core-dev"
+database_id = "6704c33a-aff4-44dd-9a47-f02733340c9f"
+
 [vars]
 # Почта владельца: аккаунт с этой почтой получит роль owner при регистрации.
 OWNER_EMAIL = "malyuskinyt@gmail.com"
 # Лимиты обычным пользователям; у владельца лимита нет.
 MAX_MESSAGE_CHARS = "4000"
 RATE_LIMIT_PER_MINUTE = "20"
-DAILY_MESSAGE_LIMIT_PER_USER = "50"
 DAILY_IMAGE_LIMIT_PER_USER = "10"
 SESSION_DAYS = "30"

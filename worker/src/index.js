@@ -1,8 +1,14 @@
+import { FEEDBACK_CATEGORIES, moderateFeedback, safeAnnouncementCategory } from "./community.js";
+import { findBestKnowledgeCard } from "./semantic.js";
+import { PLAN_CATALOG } from "./plans.js";
+import { getNeuralCoreStatus } from "./neural.js";
+import { assignPlan, checkEvent, consumeMessage, getPlanLimits, getUsage, resetUserLimit, setPlanLimits, setUserLimit } from "./quota.js";
+import { SELLABLE_PLANS, billingEnabled, createCheckout, createPortal, handleWebhook } from "./billing.js";
+import { hitThrottle } from "./throttle.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
-// По решению Даниэля временно подключён внешний генератор фото FLUX
-// (Cloudflare Workers AI) как плагин; потом будет наш собственный.
-// Наш процедурный генератор картинок в браузере сохранён как запасной.
+// Генерация изображений, музыки, видео и речи выполняется собственным кодом Tabi в браузере.
+// Внешние генеративные модели и AI API не подключаются.
 
 const enc = new TextEncoder();
 const uid = () => crypto.randomUUID();
@@ -53,30 +59,38 @@ function randomToken() {
   return b64(crypto.getRandomValues(new Uint8Array(32))).replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 const PAGES_ORIGIN = "https://tabigat-studio.github.io";
-function corsHeaders(request) {
-  if (request.headers.get("origin") !== PAGES_ORIGIN) return {};
+// Frontends on another hostname: GitHub Pages plus ALLOWED_ORIGINS from the config.
+function isAllowedOrigin(origin, env) {
+  if (!origin) return false;
+  if (origin === PAGES_ORIGIN) return true;
+  return String(env?.ALLOWED_ORIGINS || "").split(",").map((o) => o.trim()).includes(origin);
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin");
+  if (!isAllowedOrigin(origin, env)) return {};
   return {
-    "access-control-allow-origin": PAGES_ORIGIN,
+    "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
-    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
-    "access-control-allow-headers": "content-type",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
+    "access-control-allow-headers": "content-type, authorization",
     "access-control-expose-headers": "x-conversation-id",
     "access-control-max-age": "86400",
     "vary": "Origin",
   };
 }
-function withCors(request, response) {
-  const extra = corsHeaders(request);
+function withCors(request, response, env) {
+  const extra = corsHeaders(request, env);
   if (!Object.keys(extra).length) return response;
   const headers = new Headers(response.headers);
   for (const [k, v] of Object.entries(extra)) headers.set(k, v);
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
 }
-function sessionCookie(request, token, maxAgeSeconds) {
+function sessionCookie(request, env, token, maxAgeSeconds) {
   const secure = new URL(request.url).protocol === "https:" ? "; Secure" : "";
   // С привычного адреса GitHub Pages сессия межсайтовая: только для этого
   // разрешённого origin нужен SameSite=None; Secure. В остальных случаях Lax.
-  const crossSite = request.headers.get("origin") === PAGES_ORIGIN;
+  const origin = request.headers.get("origin");
+  const crossSite = origin !== new URL(request.url).origin && isAllowedOrigin(origin, env);
   const sameSite = crossSite ? "SameSite=None; Secure" : "SameSite=Lax";
   return `tabigat_session=${token}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAgeSeconds}${secure && !crossSite ? secure : ""}`;
 }
@@ -90,8 +104,19 @@ function readCookie(request, name) {
 }
 const validEmail = (e) => typeof e === "string" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) && e.length <= 254;
 
+// Safari blocks the cross-site cookie, so the GitHub Pages frontend sends the
+// same session token in the Authorization header.
+const crossSite = (request) => {
+  const origin = request.headers.get("origin");
+  return Boolean(origin) && origin !== new URL(request.url).origin;
+};
+function sessionToken(request) {
+  const bearer = /^Bearer ([\w-]{20,100})$/.exec(request.headers.get("authorization") || "");
+  return bearer ? bearer[1] : readCookie(request, "tabigat_session");
+}
+
 async function currentUser(request, env) {
-  const token = readCookie(request, "tabigat_session");
+  const token = sessionToken(request);
   if (!token || !env.DB) return null;
   const row = await env.DB.prepare(
     `SELECT u.id, u.email, u.display_name, u.role, u.status, s.expires_at
@@ -106,7 +131,7 @@ async function startSession(request, env, userId) {
   const expires = new Date(Date.now() + days * 86400000).toISOString();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
     .bind(uid(), userId, await sha256Hex(token), expires).run();
-  return sessionCookie(request, token, days * 86400);
+  return { token, cookie: sessionCookie(request, env, token, days * 86400) };
 }
 const publicUser = (u) => ({ id: u.id, email: u.email, display_name: u.display_name, role: u.role, status: u.status });
 async function audit(env, actorId, action, target) {
@@ -120,7 +145,7 @@ async function audit(env, actorId, action, target) {
 // Никаких внешних ИИ-моделей для текста: понимание намерений, база знаний,
 // математика, логика и шаблоны программирования живут прямо в этом коде.
 // Честная граница: Tabi не выдумывает факты вне своей базы и памяти.
-const MODEL_LABEL = "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+const MODEL_LABEL = "Tabi 2.0 · собственный мозг 1.5 и инструменты Tabigat Studio";
 class ModelError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -135,7 +160,7 @@ const KNOWLEDGE = [
   { keys: ["pulso", "пульсо", "социальная сеть", "соцсеть"], title: "PULSO",
     text: "**PULSO** — закрытая социальная сеть Tabigat Studio с регистрацией, ролями и модерацией. Для неё особенно важны безопасность, защита данных и модерация. Подробности закрытого проекта я не раскрываю." },
   { keys: ["кто ты", "что ты", "ты кто", "расскажи о себе", "tabi", "таби"], title: "Tabi",
-    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- делать фото внешним генератором FLUX как временным плагином и рисовать наши процедурные картинки, сочинять музыку и монтировать видео в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
+    text: "Я **Tabi** — собственный ИИ Tabigat Studio. У меня свой мозг версии 1.5 прямо в коде: без чужих моделей для текста. Я конкурент ChatGPT в развитии, пока слабее по общим знаниям, но полностью свой.\n\nЯ умею:\n- отвечать по своей базе знаний и твоей памяти;\n- считать и решать логические задачи;\n- помогать с программированием по собственным шаблонам;\n- создавать процедурные изображения, сочинять музыку и монтировать видео собственными инструментами в браузере;\n- говорить совершенно новым собственным голосом-синтезатором в браузере или, по выбору, голосом устройства.\n\nЧего пока не умею, скажу честно, а не выдумаю." },
   { keys: ["малик", "malik"], title: "Малик",
     text: "**Малик** — персональный агент Даниэля и участник команды Tabigat Studio. Я, Tabi, отдельный помощник студии, а не копия Малика." },
   { keys: ["даниэль", "даниел", "владелец", "создатель"], title: "Даниэль",
@@ -1319,7 +1344,7 @@ function brainReply(history, memories, user, plugins = null) {
   const text = String(last?.body || "").trim();
   const t = norm(text);
   if (has(t,"что ты умеешь","твои возможности") && t.length < 80) {
-    return "## Что я умею в версии 1.5\n\n- Кормёж 1.5: ещё шире знания, математика ожидания и кредитов, дебаты за и против, аналогии, план дня и чеклист ревью кода.\n- Уровень мечты Даниэля «Astra + Fable» в нашем масштабе: сильные тексты, код, рассуждения и аккуратность, честно без равенства большим моделям.\n- Решения и риски: матрица решения, пять «почему», первопринципы, оценка порядка, приоритеты и проверка гипотез.\n- Честная критика идеи, эссе, рассказы, стихи, редактура и метод Фейнмана.\n- Глубже понимаю русский и контекст, исправляю ложные предпосылки и держу тему разговора.\n- Многошаговые рассуждения с проверкой ответа и самопроверкой слабых мест.\n- Длинные тексты: главное, ключевые слова, числа, вопросы и ответы фрагментами из текста.\n- Учёба: объясняю просто, карточки и экзамен из трёх вопросов с оценкой.\n- Программирование как старший разработчик: архитектура, модель угроз, тесты, отладка и ревью.\n- Бизнес Tabigat Studio: юнит-экономика, стратегия, монетизация и анализ конкурентов.\n- Создаю сайты и веб-приложения в предпросмотре со скачиванием файла.\n- Плагины Tabi в настройках: код, картинки, видео, музыка, голос, память, сайты, математика и тексты.\n- Собственные генераторы картинок, видео до 4K и музыки в браузере, честно не нейросетевые.\n- Знаю города Баварии, включая Пассау — город трёх рек.\n- Если вопроса нет в моей базе, ищу в интернете по открытым источникам (Wikipedia без ключей) и честно подписываю источник; попроси прямо: «Найди в интернете …».\n- Показываю настоящие фото городов из Wikimedia/Wikipedia с подписью источника: нажми «Картинка» и напиши город, например «Пассау», или попроси «Покажи настоящее фото города Пассау». Настоящее фото не выдаю за генерацию.\n\nЯ конкурент ChatGPT в развитии и пока слабее по широте знаний. Если и в интернете не нашлось, честно скажу и предложу научить через «Запомни».";
+    return "## Что я умею в версии 1.5\n\n- Кормёж 1.5: ещё шире знания, математика ожидания и кредитов, дебаты за и против, аналогии, план дня и чеклист ревью кода.\n- Уровень мечты Даниэля «Astra + Fable» в нашем масштабе: сильные тексты, код, рассуждения и аккуратность, честно без равенства большим моделям.\n- Решения и риски: матрица решения, пять «почему», первопринципы, оценка порядка, приоритеты и проверка гипотез.\n- Честная критика идеи, эссе, рассказы, стихи, редактура и метод Фейнмана.\n- Глубже понимаю русский и контекст, исправляю ложные предпосылки и держу тему разговора.\n- Многошаговые рассуждения с проверкой ответа и самопроверкой слабых мест.\n- Длинные тексты: главное, ключевые слова, числа, вопросы и ответы фрагментами из текста.\n- Учёба: объясняю просто, карточки и экзамен из трёх вопросов с оценкой.\n- Программирование как старший разработчик: архитектура, модель угроз, тесты, отладка и ревью.\n- Бизнес Tabigat Studio: юнит-экономика, стратегия, монетизация и анализ конкурентов.\n- Создаю сайты и веб-приложения в предпросмотре со скачиванием файла.\n- Плагины Tabi в настройках: код, картинки, видео, музыка, голос, память, сайты, математика и тексты.\n- Собственные генераторы картинок, видео до 4K и музыки в браузере, честно не нейросетевые.\n- Знаю города Баварии, включая Пассау — город трёх рек.\n- Если вопроса нет в моей базе, ищу в интернете по открытым источникам (Wikipedia без ключей) и честно подписываю источник; попроси прямо: «Найди в интернете …».\n\nЯ конкурент ChatGPT в развитии и пока слабее по широте знаний. Если и в интернете не нашлось, честно скажу и предложу научить через «Запомни».";
   }
   const parts = text.split(/\s+(?:и ещё|и еще|а также)\s+|;\s+/i).map((p) => p.trim()).filter((p) => p.length > 8);
   if (parts.length > 1 && parts.length <= 3 && !text.includes("```") && !/^(исправь|сократи|расширь|запомни)/i.test(text)) {
@@ -1468,6 +1493,20 @@ async function modelReply(env, history, memories, user, plugins = null) {
     if (web) return { mode: "tabi-brain+web", model: "tabi-brain-1.5", text: web };
   }
   const own = brainReply(history, memories, user, plugins);
+  // Проверенные владельцем карточки D1 — часть собственной базы знаний Tabi.
+  if (isUnknownReply(own) && text.length <= 500) {
+    const cards = await env.DB.prepare(
+      "SELECT title, content, keywords, source FROM knowledge_cards WHERE status = 'approved' ORDER BY updated_at DESC LIMIT 500"
+    ).all();
+    const match = findBestKnowledgeCard(text, cards.results);
+    if (match) {
+      const card = match.card;
+      const source = String(card.source || "").trim();
+      const curated = "## " + card.title + "\n\n" + card.content + "\n\n> Проверенная карточка знаний Tabigat Studio."
+        + (source ? " Источник: " + source + "." : " Источник: внутренняя проверенная запись владельца.");
+      return { mode: "tabi-brain+verified-knowledge", model: "tabi-brain-2.0", text: curated };
+    }
+  }
   // Вопроса нет в собственной базе — пробуем открытый интернет, а не сдаёмся.
   if (isUnknownReply(own) && text.length <= 200 && !/^(запомни|поправка|исправь|сократи|расширь)/.test(t)) {
     const web = await webSearchAnswer(text);
@@ -1481,135 +1520,20 @@ export default {
     try {
       const url = new URL(request.url);
       const origin = request.headers.get("origin");
-      if (url.pathname.startsWith("/api/") && origin && origin !== url.origin && origin !== PAGES_ORIGIN) {
+      if (url.pathname.startsWith("/api/") && origin && origin !== url.origin && !isAllowedOrigin(origin, env)) {
         return err(403, "Этот адрес не разрешён для Tabi API");
       }
       if (url.pathname.startsWith("/api/") && request.method === "OPTIONS") {
-        if (origin !== PAGES_ORIGIN) return err(403, "Этот адрес не разрешён для Tabi API");
-        return withCors(request, new Response(null, { status: 204 }));
+        if (!isAllowedOrigin(origin, env)) return err(403, "Этот адрес не разрешён для Tabi API");
+        return withCors(request, new Response(null, { status: 204 }), env);
       }
-      return withCors(request, await handle(request, env));
+      return withCors(request, await handle(request, env), env);
     } catch (error) {
       console.error('tabi_error', String(error?.stack || error));
-      return withCors(request, err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз'));
+      return withCors(request, err(500, 'Внутренняя ошибка Tabi, попробуй ещё раз'), env);
     }
   },
 };
-
-// Временный внешний генератор фото: FLUX.1 Schnell в Cloudflare Workers AI.
-// Мозг Tabi при этом полностью собственный; внешний только этот плагин,
-// потом будет наш собственный генератор. Промпт собираем по-английски,
-// потому что FLUX понимает его лучше; «кто» в запросе — кот.
-function photoPrompt(raw) {
-  const t = String(raw || "").toLowerCase();
-  const words = t.replace(/[^a-zа-яё0-9]+/gi, " ").split(/\s+/).filter(Boolean);
-  const cat = /(^|\s)(кот|кота|коту|котом|коте|коты|котов|котик|котика|котики|кошка|кошки|кошку|кошечка|котёнок|котенок|котёнка|котенка|котята|мурзик|милка|cat|cats|kitten|kitty)(\s|$)/.test(" " + words.join(" ") + " ")
-    || words.includes("кто");
-  const bits = [];
-  if (cat) {
-    const color = /чёрн|черн/.test(t) ? "black" : /бел/.test(t) ? "white" : /сер/.test(t) ? "grey tabby" : "orange tabby";
-    bits.push(`photorealistic close-up portrait of a beautiful ${color} cat, main subject large in frame, detailed fur, green eyes with catchlights, whiskers, pink nose, natural window light, shallow depth of field, sharp focus, shot on a full-frame camera`);
-  }
-  const scenes = [
-    [/лес|дерев/, "in a sunlit forest"], [/гор/, "in the mountains"], [/море|океан|пляж/, "by the ocean at golden hour"],
-    [/город|улиц/, "on a city street"], [/закат/, "at sunset"], [/снег|зима/, "in the snow"],
-    [/луг|цветы|весна/, "in a flower meadow"], [/дом|комнат/, "cozy at home"], [/космос|планет/, "with stars and a planet in the sky"],
-    [/дождь/, "in soft rain"], [/ночь|ночной/, "at night with warm lights"],
-  ];
-  for (const [re, text] of scenes) if (re.test(t)) bits.push(text);
-  if (!cat) bits.push(`photorealistic photograph: ${String(raw || "").slice(0, 400)}, natural light, highly detailed, sharp focus, shot on a full-frame camera`);
-  return bits.join(", ");
-}
-
-// ===== Настоящие фото городов из открытых источников =====
-// По слову Даниэля Tabi умеет реальные изображения городов: по запросу
-// города показывает настоящее фото из Wikimedia/Wikipedia без ключей и
-// честно подписывает источник. Настоящее фото не выдаётся за генерацию,
-// а генерация FLUX/процедурная — за настоящее фото. Если фото не нашлось,
-// честно говорим и предлагаем генератор, а не подсовываем чужую картинку.
-const KNOWN_CITIES = ["пассау","пасау","passau","мюнхен","munchen","регенсбург","нюрнберг","аугсбург","вюрцбург","бамберг","ингольштадт","ландсхут","розенхайм","берлин","гамбург","кёльн","кельн","франкфурт","штутгарт","дюссельдорф","лейпциг","дрезден","ганновер","бремен","фрайбург","гейдельберг","париж","лондон","рим","мадрид","вена","прага","варшава","киев","москва","санкт-петербург","нью-йорк","токио","стамбул"];
-function cityPhotoQuery(prompt) {
-  const t = norm(prompt);
-  const cat = /(^|\s)(кот|котик|кошка|котёнок|котенок|кто)(\s|$)/.test(" " + t + " ");
-  if (cat) return null;
-  const wantsReal = has(t, "реальн", "настоящ", "reale", "real ", "фото города", "фотографию города", "изображение города", "картинку города", "фото ", "фотографию ");
-  const generate = has(t, "нарисуй", "сгенерируй", "придумай", "фантастическ", "будущего", "мульт");
-  if (generate && !wantsReal) return null;
-  const known = KNOWN_CITIES.find((c) => t.includes(c));
-  const cityWord = has(t, "город", "города", "городе");
-  if (!known && !cityWord && !wantsReal) return null;
-  let q = String(prompt || "").trim();
-  for (let i = 0; i < 3; i++) {
-    const before = q;
-    q = q.replace(/^(?:пожалуйста[,\s]+)?(?:покажи|сделай|дай|найди|пришли|хочу|нужно|надо)[,\s:]+/i, "");
-    q = q.replace(/^(?:реальное|настоящее|reale|real)?\s*(?:фото|фотографию|фотография|изображение|картинку|картинка|image|photo)\s+(?:города\s+|город\s+)?/i, "");
-    q = q.replace(/^(?:города|город|городе)\s+/i, "");
-    if (q === before) break;
-  }
-  q = q.replace(/[?!.]+$/g, "").trim();
-  return q.length >= 3 ? q.slice(0, 80) : (known || null);
-}
-async function cityPhotoLookup(query) {
-  const badTitle = /flag|wappen|coat|logo|map|karte|plan|liniennetz|accident|diagram|seal|emblem/i;
-  const fetchJson = async (url) => {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 6000);
-    try {
-      const res = await fetch(url, {
-        signal: controller.signal,
-        headers: { "user-agent": "Tabi/1.5 (Tabigat Studio; city photos; contact via tabigat-studio.github.io)", accept: "application/json" },
-      });
-      if (!res.ok) return null;
-      return await res.json();
-    } catch { return null; } finally { clearTimeout(timer); }
-  };
-  // 1) Wikimedia Commons: настоящие фотографии, а не флаг из карточки статьи.
-  // Известные города ищем и по латинскому имени: так Commons находит точнее.
-  const latin = { "пассау":"Passau","пасау":"Passau","мюнхен":"Munich","регенсбург":"Regensburg","нюрнберг":"Nuremberg","аугсбург":"Augsburg","вюрцбург":"Wurzburg","бамберг":"Bamberg","ингольштадт":"Ingolstadt","ландсхут":"Landshut","розенхайм":"Rosenheim","берлин":"Berlin","гамбург":"Hamburg","кёльн":"Cologne","кельн":"Cologne","франкфурт":"Frankfurt","штутгарт":"Stuttgart","дюссельдорф":"Dusseldorf","лейпциг":"Leipzig","дрезден":"Dresden","ганновер":"Hanover","бремен":"Bremen","фрайбург":"Freiburg","гейдельберг":"Heidelberg","париж":"Paris","лондон":"London","рим":"Rome","мадрид":"Madrid","вена":"Vienna","прага":"Prague","варшава":"Warsaw","киев":"Kyiv","москва":"Moscow","токио":"Tokyo","стамбул":"Istanbul" }[norm(query)] || query;
-  const commons = await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
-    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
-    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
-  const commons2 = commons?.query?.pages ? commons : await fetchJson("https://commons.wikimedia.org/w/api.php?action=query&format=json&generator=search"
-    + `&gsrsearch=${encodeURIComponent(latin + " filetype:bitmap")}&gsrnamespace=6&gsrlimit=10`
-    + "&prop=imageinfo&iiprop=url|mime|size&iiurlwidth=1200&origin=*");
-  const files = Object.values(commons2?.query?.pages || {})
-    .filter((p) => p?.imageinfo?.[0]?.mime === "image/jpeg" && !badTitle.test(p.title))
-    .sort((a, b) => (a.index || 99) - (b.index || 99));
-  for (const file of files) {
-    const info = file.imageinfo[0];
-    const image = info.thumburl || info.url;
-    if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
-    if ((info.width || 0) < 640) continue;
-    return {
-      title: query, image,
-      source_url: info.descriptionurl || `https://commons.wikimedia.org/wiki/${encodeURIComponent(file.title)}`,
-      source: "Wikimedia Commons",
-    };
-  }
-  // 2) Запасной путь: главное изображение статьи Wikipedia, но не флаг и не SVG.
-  const stems = [...norm(query).split(/[^a-zа-я0-9]+/i), ...norm(latin).split(/[^a-zа-я0-9]+/i)]
-    .filter((w) => w.length > 3).map((w) => w.slice(0, 5));
-  for (const lang of WIKI_LANGS) {
-    const data = await fetchJson(`https://${lang.code}.wikipedia.org/w/api.php?action=query&format=json&generator=search`
-      + `&gsrsearch=${encodeURIComponent(lang.code === "ru" ? query : latin)}&gsrlimit=3&prop=pageimages|info`
-      + "&piprop=thumbnail|original&pithumbsize=1200&inprop=url&origin=*");
-    const pages = Object.values(data?.query?.pages || {})
-      .filter((p) => p && (p.thumbnail?.source || p.original?.source))
-      .sort((a, b) => (a.index || 99) - (b.index || 99));
-    for (const page of pages) {
-      if (stems.length && !stems.some((st) => norm(page.title).includes(st))) continue;
-      const image = page.thumbnail?.source || page.original?.source;
-      if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(image)) continue;
-      if (/\.svg|flag|wappen|coat/i.test(image)) continue;
-      return {
-        title: page.title, image,
-        source_url: page.fullurl || `https://${lang.code}.wikipedia.org/wiki/${encodeURIComponent(page.title)}`,
-        source: `Wikimedia / ${lang.label}`,
-      };
-    }
-  }
-  return null;
-}
 
 async function handle(request, env) {
     const url = new URL(request.url);
@@ -1644,19 +1568,32 @@ async function handle(request, env) {
         ok: true, service: "tabi",
         mode: "tabi-brain",
         model: "tabi-brain-1.5",
-        image_model: "external-photo-flux-1-schnell", image_fallback: "own-procedural-browser-cinematic",
-        generators: { images: "external-photo-flux-1-schnell", images_fallback: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
+        image_model: "own-browser-procedural",
+        generators: { images: "own-browser-cinematic-scenes", video: "own-browser-cinematic-montage-4k-1.5", video_qualities: ["720p", "1080p", "4k"], video_max: "3840x2160", music: "own-browser-rich-composer-1.5", sites: "own-browser-builder", plugins: true, voices: "own-browser-formant-synth", voice_engines: ["own", "device"], voice_presets: ["malik", "tabi", "daniel"] },
         model_label: MODEL_LABEL,
         web_search: "wikipedia-api-no-key", web_sources: ["ru.wikipedia.org", "de.wikipedia.org", "en.wikipedia.org"],
-        city_photos: "wikimedia-wikipedia-real-photos",
         streaming: true,
         video: "browser-cinematic-montage-4k-1.5",
         music: "browser-rich-composer-1.5",
         db: Boolean(env.DB), frontend: "https://tabigat-studio.github.io/tabi/", api: "https://tabi.mrmalyuskinyt.workers.dev",
       });
     }
+    if (path === "/api/plans" && request.method === "GET") {
+      const plans = await Promise.all(Object.values(PLAN_CATALOG).map(async (plan) => ({
+        ...plan,
+        ...(env.DB ? { limits: await getPlanLimits(env.DB, plan.id) } : {}),
+        purchasable: billingEnabled(env) && SELLABLE_PLANS.includes(plan.id),
+      })));
+      return json({ ok: true, plans });
+    }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
-    const body = request.method === "POST" || request.method === "PATCH"
+    // Stripe calls this without a session; the signature is the authentication.
+    if (path === "/api/billing/webhook" && request.method === "POST") {
+      if (!billingEnabled(env)) return err(503, "Оплата не подключена");
+      const result = await handleWebhook(env, env.DB, await request.text(), request.headers.get("stripe-signature"));
+      return result.status === 200 ? json({ ok: true }) : err(result.status, "Неверная подпись");
+    }
+    const body = ["POST", "PATCH", "PUT"].includes(request.method)
       ? await request.json().catch(() => ({})) : {};
 
     // --- Регистрация и вход ---
@@ -1667,40 +1604,95 @@ async function handle(request, env) {
       if (!validEmail(email)) return err(400, "Некорректная почта");
       if (!name) return err(400, "Укажи имя");
       if (password.length < 10) return err(400, "Пароль минимум 10 символов");
+      const ip = request.headers.get("cf-connecting-ip") || "unknown";
+      if (await hitThrottle(env.DB, `register:${ip}`, 5, 3600)) return err(429, "Слишком много регистраций, попробуй позже");
       const exists = await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first();
       if (exists) return err(409, "Аккаунт с этой почтой уже есть");
       const { hash, salt } = await hashPassword(password);
-      const role = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase() ? "owner" : "user";
+      const isOwnerAddress = env.OWNER_EMAIL && email === String(env.OWNER_EMAIL).toLowerCase();
+      const bootstrapToken = String(body.owner_setup_token || "");
+      const ownerBootstrapAllowed = Boolean(
+        isOwnerAddress && env.OWNER_SETUP_TOKEN &&
+        timingSafeEqual(bootstrapToken, env.OWNER_SETUP_TOKEN)
+      );
+      if (isOwnerAddress && !ownerBootstrapAllowed) {
+        return err(403, "Для первичной регистрации владельца требуется секретный токен настройки.");
+      }
+      const role = ownerBootstrapAllowed ? "owner" : "user";
       const id = uid();
       await env.DB.prepare(
         "INSERT INTO users (id, email, display_name, password_hash, password_salt, role) VALUES (?, ?, ?, ?, ?, ?)"
       ).bind(id, email, name, hash, salt, role).run();
       await audit(env, id, "register", email);
-      const cookie = await startSession(request, env, id);
-      return json({ ok: true, user: { id, email, display_name: name, role, status: "active" } }, 201, { "set-cookie": cookie });
+      const { token, cookie } = await startSession(request, env, id);
+      return json({ ok: true, user: { id, email, display_name: name, role, status: "active" }, ...(crossSite(request) ? { session_token: token } : {}) }, 201, { "set-cookie": cookie });
     }
     if (path === "/api/auth/login" && request.method === "POST") {
       const email = String(body.email || "").trim().toLowerCase();
       const password = String(body.password || "");
+      const ip = request.headers.get("cf-connecting-ip") || "unknown";
+      if (await hitThrottle(env.DB, `login:${ip}:${await sha256Hex(email)}`, 10, 900)
+          || await hitThrottle(env.DB, `login-ip:${ip}`, 50, 900)) {
+        return err(429, "Слишком много попыток входа, подожди 15 минут");
+      }
       const user = await env.DB.prepare("SELECT * FROM users WHERE email = ?").bind(email).first();
       // Одинаковый ответ и похожая работа при неверной почте и пароле.
       const { hash } = await hashPassword(password, user?.password_salt);
       if (!user || !timingSafeEqual(hash, user.password_hash)) return err(401, "Неверная почта или пароль");
       if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
       await env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(nowIso(), user.id).run();
-      const cookie = await startSession(request, env, user.id);
-      return json({ ok: true, user: publicUser(user) }, 200, { "set-cookie": cookie });
+      const { token, cookie } = await startSession(request, env, user.id);
+      return json({ ok: true, user: publicUser(user), ...(crossSite(request) ? { session_token: token } : {}) }, 200, { "set-cookie": cookie });
     }
     if (path === "/api/auth/logout" && request.method === "POST") {
-      const token = readCookie(request, "tabigat_session");
+      const token = sessionToken(request);
       if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256Hex(token)).run();
-      return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, "", 0) });
+      return json({ ok: true }, 200, { "set-cookie": sessionCookie(request, env, "", 0) });
     }
 
     const user = await currentUser(request, env);
     if (!user) return err(401, "Нужен вход в аккаунт");
     if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
     if (path === "/api/me") return json({ ok: true, user: publicUser(user) });
+
+    if (path === "/api/me/plan" && request.method === "GET") {
+      const usage = user.role === "owner" ? { unlimited: true } : await getUsage(env.DB, user.id);
+      return json({ ok: true, usage, billing_enabled: billingEnabled(env) });
+    }
+    if ((path === "/api/billing/checkout" || path === "/api/billing/portal") && request.method === "POST") {
+      if (!billingEnabled(env)) return err(503, "Оплата ещё не подключена");
+      if (await hitThrottle(env.DB, `billing:${user.id}`, 10, 600)) return err(429, "Слишком много попыток, подожди");
+      const result = path.endsWith("checkout")
+        ? await createCheckout(env, env.DB, user, String(body.plan_id || ""))
+        : await createPortal(env, env.DB, user);
+      return result.error ? err(400, result.error) : json({ ok: true, url: result.url });
+    }
+
+    // --- Общие объявления и приватные отзывы ---
+    if (path === "/api/announcements" && request.method === "GET") {
+      const rows = await env.DB.prepare(
+        "SELECT id, title, body, category, published_at FROM announcements WHERE status = 'published' ORDER BY published_at DESC LIMIT 30"
+      ).all();
+      return json({ ok: true, announcements: rows.results });
+    }
+    if (path === "/api/feedback" && request.method === "POST") {
+      const checked = moderateFeedback(body.message);
+      if (checked.error) return err(400, checked.error);
+      if (FEEDBACK_CATEGORIES.includes(body.category) && body.category !== "other") checked.category = body.category;
+      const recent = await env.DB.prepare(
+        "SELECT COUNT(*) AS n FROM feedback WHERE user_id = ? AND created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 day')"
+      ).bind(user.id).first();
+      if ((recent?.n || 0) >= 5 && user.role !== "owner") return err(429, "Лимит отзывов: не более 5 за сутки.");
+      const id = uid();
+      await env.DB.prepare(
+        "INSERT INTO feedback (id, user_id, body, category, status, moderation_reason) VALUES (?, ?, ?, ?, 'pending', ?)"
+      ).bind(id, user.id, checked.message, checked.category, checked.moderation_reason).run();
+      await audit(env, user.id, "feedback_submit", checked.category);
+      return json({ ok: true, id, category: checked.category, status: "pending",
+        message: checked.moderation_reason === "profanity_masked"
+          ? "Отзыв отправлен владельцу. Ненормативная лексика автоматически замаскирована; публикация не происходит без проверки."
+          : "Отзыв отправлен владельцу на проверку. Он не публикуется автоматически." }, 201);
+    }
 
     // --- Личные чаты ---
     if (path === "/api/conversations" && request.method === "GET") {
@@ -1739,18 +1731,7 @@ async function handle(request, env) {
       // Общий дневной пул Cloudflare при этом действует на всех, включая владельца.
       if (user.role !== "owner") {
         const limit = parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20;
-        const recent = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > datetime('now', '-1 minute')"
-        ).bind(user.id).first();
-        if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
-        const dailyLimit = parseInt(env.DAILY_MESSAGE_LIMIT_PER_USER || "50", 10) || 50;
-        const today = await env.DB.prepare(
-          `SELECT (SELECT COUNT(*) FROM messages WHERE user_id = ? AND role = 'user' AND date(created_at) = date('now'))
-                + (SELECT COUNT(*) FROM audit_events WHERE actor_user_id = ? AND action = 'chat_regenerate' AND date(created_at) = date('now')) AS n`
-        ).bind(user.id, user.id).first();
-        if ((today?.n || 0) >= dailyLimit) {
-          return err(429, `Дневной лимит сообщений исчерпан: ${dailyLimit} в сутки. Он нужен, чтобы бесплатного лимита Cloudflare хватило всем. Попробуй завтра после 00:00 UTC.`);
-        }
+        if (await hitThrottle(env.DB, `chat:${user.id}`, limit, 60)) return err(429, "Слишком много сообщений, подожди минуту");
       }
 
       let convId = String(body.conversation_id || "");
@@ -1759,7 +1740,17 @@ async function handle(request, env) {
         const conv = await env.DB.prepare("SELECT id FROM conversations WHERE id = ? AND user_id = ?")
           .bind(convId, user.id).first();
         if (!conv) return err(404, "Чат не найден");
-      } else {
+      }
+      // Квота тарифа: списывается атомарно, поэтому параллельные запросы её не обходят.
+      if (user.role !== "owner") {
+        const quota = await consumeMessage(env.DB, user.id);
+        if (!quota.allowed) {
+          return err(429, quota.limit === null
+            ? "Для твоего тарифа лимит сообщений ещё не настроен. Напиши владельцу."
+            : `Лимит сообщений исчерпан: ${quota.limit} ${quota.superSaturday ? "на Super Saturday" : "в сутки"}.`);
+        }
+      }
+      if (!convId) {
         convId = uid();
         await env.DB.prepare("INSERT INTO conversations (id, user_id, title) VALUES (?, ?, ?)")
           .bind(convId, user.id, text.slice(0, 60)).run();
@@ -1817,46 +1808,6 @@ async function handle(request, env) {
       return json({ ok: true, conversation_id: convId, mode: reply.mode, model: reply.model || null, model_label: MODEL_LABEL, reply: reply.text });
     }
 
-    // --- Фото: временный внешний плагин FLUX, запасной — наш процедурный ---
-    if (path === "/api/image" && request.method === "POST") {
-      const prompt = String(body.prompt || "").trim().slice(0, 1000);
-      if (!prompt) return err(400, "Опиши картинку");
-      // Запрос города: сначала настоящее фото из открытого источника.
-      const cityQuery = cityPhotoQuery(prompt);
-      if (cityQuery) {
-        const photo = await cityPhotoLookup(cityQuery);
-        if (photo) {
-          await audit(env, user.id, "city_photo", photo.title.slice(0, 120));
-          return json({ ok: true, model: "wikimedia-city-photo", real: true, external: true,
-            image: photo.image, title: photo.title, source: photo.source, source_url: photo.source_url,
-            note: `Настоящее фото города ${photo.title}, источник: ${photo.source}. Это не генерация Tabi и не FLUX.` });
-        }
-        return err(404, `Настоящее фото по запросу «${cityQuery}» в открытых источниках Wikimedia/Wikipedia не нашлось, чужую картинку подсовывать не буду. Могу вместо этого сгенерировать: напиши «нарисуй ${cityQuery}» — сделает внешний FLUX, а если он не ответит, наш процедурный генератор.`);
-      }
-      if (!env.AI) return err(503, "Внешний генератор фото сейчас недоступен, сработает наш процедурный");
-      if (user.role !== "owner") {
-        const limit = parseInt(env.DAILY_IMAGE_LIMIT_PER_USER || "10", 10) || 10;
-        const today = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM audit_events WHERE actor_user_id = ? AND action = 'image_photo' AND date(created_at) = date('now')"
-        ).bind(user.id).first();
-        if ((today?.n || 0) >= limit) return err(429, `Дневной лимит фото исчерпан: ${limit} в сутки, сработает наш процедурный генератор`);
-      }
-      try {
-        const result = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
-          prompt: photoPrompt(prompt), steps: 6,
-        });
-        if (!result?.image) throw new Error("empty image");
-        await audit(env, user.id, "image_photo", prompt.slice(0, 120));
-        return json({ ok: true, model: "flux-1-schnell", external: true,
-          image: `data:image/jpeg;base64,${result.image}`,
-          note: "Внешний генератор фото FLUX (временный плагин), мозг Tabi собственный" });
-      } catch (error) {
-        console.error("tabi_photo_error", String(error?.message || error));
-        return err(502, "Внешний генератор фото не ответил, сработает наш процедурный");
-      }
-    }
-
-
     // --- Личная память ---
     if (path === "/api/memories" && request.method === "GET") {
       const rows = await env.DB.prepare(
@@ -1872,14 +1823,154 @@ async function handle(request, env) {
       return json({ ok: true, id }, 201);
     }
 
+    const memoryMatch = path.match(/^\/api\/memories\/([\w-]+)$/);
+    if (memoryMatch && request.method === "DELETE") {
+      const removed = await env.DB.prepare("DELETE FROM memories WHERE id = ? AND user_id = ? RETURNING id")
+        .bind(memoryMatch[1], user.id).first();
+      return removed ? json({ ok: true }) : err(404, "Запись памяти не найдена");
+    }
+
     // --- Модерация: только владелец ---
     if (path.startsWith("/api/admin/")) {
       if (user.role !== "owner") return err(403, "Только для владельца");
+      if (path === "/api/admin/neural/status" && request.method === "GET") {
+        return json({ ok: true, neural: await getNeuralCoreStatus(env.NEURAL_DB) });
+      }
+      if (path === "/api/admin/feedback" && request.method === "GET") {
+        const status = ["pending", "approved", "rejected"].includes(url.searchParams.get("status"))
+          ? url.searchParams.get("status") : "pending";
+        const category = FEEDBACK_CATEGORIES.includes(url.searchParams.get("category"))
+          ? url.searchParams.get("category") : null;
+        const rows = await env.DB.prepare(
+          "SELECT f.id, f.body AS message, f.category, f.status, f.moderation_reason, f.created_at, u.display_name " +
+          "FROM feedback f JOIN users u ON u.id = f.user_id " +
+          "WHERE f.status = ? AND (? IS NULL OR f.category = ?) ORDER BY f.created_at ASC LIMIT 100"
+        ).bind(status, category, category).all();
+        return json({ ok: true, feedback: rows.results });
+      }
+      const feedbackMatch = path.match(/^\/api\/admin\/feedback\/([\w-]+)$/);
+      if (feedbackMatch && request.method === "PATCH") {
+        const id = feedbackMatch[1];
+        const status = ["approved", "rejected"].includes(body.status) ? body.status : null;
+        const category = FEEDBACK_CATEGORIES.includes(body.category) ? body.category : null;
+        if (!status && !category) return err(400, "Укажи статус или категорию.");
+        const exists = await env.DB.prepare("SELECT id FROM feedback WHERE id = ?").bind(id).first();
+        if (!exists) return err(404, "Отзыв не найден.");
+        await env.DB.prepare(
+          "UPDATE feedback SET status = COALESCE(?, status), category = COALESCE(?, category), moderated_at = ?, moderated_by = ? WHERE id = ?"
+        ).bind(status, category, status ? nowIso() : null, status ? user.id : null, id).run();
+        await audit(env, user.id, "moderate_feedback", id);
+        return json({ ok: true });
+      }
+      if (path === "/api/admin/announcements" && request.method === "POST") {
+        const title = String(body.title || "").replace(/<[^>]*>/g, "").trim().slice(0, 100);
+        const message = String(body.body || "").replace(/<[^>]*>/g, "").trim().slice(0, 1800);
+        if (!title || message.length < 5) return err(400, "Нужны заголовок и текст объявления.");
+        const category = safeAnnouncementCategory(body.category);
+        const id = uid();
+        await env.DB.prepare(
+          "INSERT INTO announcements (id, author_user_id, title, body, category, status, published_at) VALUES (?, ?, ?, ?, ?, 'published', ?)"
+        ).bind(id, user.id, title, message, category, nowIso()).run();
+        await audit(env, user.id, "announcement_publish", category);
+        return json({ ok: true, id }, 201);
+      }
+      if (path === "/api/admin/announcements" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT id, title, body, category, status, created_at, published_at FROM announcements ORDER BY created_at DESC LIMIT 50"
+        ).all();
+        return json({ ok: true, announcements: rows.results });
+      }
+      if (path === "/api/admin/knowledge" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT id, title, content, keywords, source, status, created_at FROM knowledge_cards ORDER BY updated_at DESC LIMIT 100"
+        ).all();
+        return json({ ok: true, cards: rows.results });
+      }
+      const knowledgeMatch = path.match(/^\/api\/admin\/knowledge\/([\w-]+)$/);
+      if (knowledgeMatch && request.method === "PATCH") {
+        const id = knowledgeMatch[1];
+        const status = body.status === "archived" ? "archived" : body.status === "approved" ? "approved" : null;
+        if (!status) return err(400, "Укажи статус approved или archived.");
+        const exists = await env.DB.prepare("SELECT id FROM knowledge_cards WHERE id = ?").bind(id).first();
+        if (!exists) return err(404, "Карточка знаний не найдена.");
+        await env.DB.prepare("UPDATE knowledge_cards SET status = ?, updated_at = ? WHERE id = ?")
+          .bind(status, nowIso(), id).run();
+        await audit(env, user.id, "knowledge_card_status", id + ":" + status);
+        return json({ ok: true, status });
+      }
+      if (path === "/api/admin/knowledge" && request.method === "POST") {
+        const title = String(body.title || "").replace(/<[^>]*>/g, "").replace(/\s+/g, " ").trim().slice(0, 120);
+        const content = String(body.content || "").replace(/<[^>]*>/g, "").trim().slice(0, 5000);
+        const keywords = String(body.keywords || "").replace(/<[^>]*>/g, "").trim().slice(0, 600);
+        const source = String(body.source || "").replace(/<[^>]*>/g, "").trim().slice(0, 500);
+        if (title.length < 3 || content.length < 20) return err(400, "Нужны заголовок и содержимое не короче 20 символов.");
+        if (!keywords) return err(400, "Добавь хотя бы одно ключевое слово для поиска.");
+        const id = uid();
+        await env.DB.prepare(
+          "INSERT INTO knowledge_cards (id, title, content, keywords, source, status, created_by) VALUES (?, ?, ?, ?, ?, 'approved', ?)"
+        ).bind(id, title, content, keywords, source, user.id).run();
+        await audit(env, user.id, "knowledge_card_create", title);
+        return json({ ok: true, id }, 201);
+      }
       if (path === "/api/admin/users" && request.method === "GET") {
         const rows = await env.DB.prepare(
           "SELECT id, email, display_name, role, status, created_at, last_login_at FROM users ORDER BY created_at LIMIT 200"
         ).all();
         return json({ ok: true, users: rows.results });
+      }
+      const planMatch = path.match(/^\/api\/admin\/users\/([\w-]+)\/subscription$/);
+      if (planMatch && request.method === "POST") {
+        const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(planMatch[1]).first();
+        if (!target) return err(404, "Пользователь не найден");
+        const result = await assignPlan(env.DB, {
+          userId: target.id, planId: String(body.plan_id || ""), endsAt: body.ends_at, assignedBy: user.id,
+        });
+        if (result.error) return err(400, result.error);
+        await audit(env, user.id, "assign_plan", `${target.id}:${result.planId}`);
+        return json({ ok: true, ...result }, 201);
+      }
+      if (path === "/api/admin/super-saturday" && request.method === "GET") {
+        const rows = await env.DB.prepare(
+          "SELECT event_date, country, timezone, holiday_note, created_at FROM super_saturday_events ORDER BY event_date DESC LIMIT 60"
+        ).all();
+        return json({ ok: true, events: rows.results });
+      }
+      if (path === "/api/admin/super-saturday" && request.method === "POST") {
+        const checked = checkEvent(body);
+        if (checked.error) return err(400, checked.error);
+        const e = checked.event;
+        const saved = await env.DB.prepare(
+          "INSERT INTO super_saturday_events (event_date, month, country, timezone, holiday_note, confirmed_by) " +
+          "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING RETURNING event_date"
+        ).bind(e.date, e.month, e.country, e.timezone, e.note, user.id).first();
+        if (!saved) return err(409, "На этот месяц событие уже подтверждено.");
+        await audit(env, user.id, "super_saturday_confirm", e.date);
+        return json({ ok: true, event: e }, 201);
+      }
+      const limitsMatch = path.match(/^\/api\/admin\/users\/([\w-]+)\/limits$/);
+      if (limitsMatch) {
+        const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(limitsMatch[1]).first();
+        if (!target) return err(404, "Пользователь не найден");
+        if (request.method === "PUT") {
+          const result = await setUserLimit(env.DB, { userId: target.id, actorId: user.id, body });
+          if (result.error) return err(400, result.error);
+        } else if (request.method === "DELETE") {
+          await resetUserLimit(env.DB, { userId: target.id, actorId: user.id });
+        } else if (request.method !== "GET") return err(405, "Метод не поддерживается");
+        return json({ ok: true, usage: await getUsage(env.DB, target.id) });
+      }
+      const planLimitMatch = path.match(/^\/api\/admin\/plans\/([a-z]+)$/);
+      if (planLimitMatch && request.method === "PATCH") {
+        const result = await setPlanLimits(env.DB, { planId: planLimitMatch[1], actorId: user.id, body });
+        return result.error ? err(400, result.error) : json({ ok: true, ...result });
+      }
+      const eventMatch = path.match(/^\/api\/admin\/super-saturday\/(\d{4}-\d{2}-\d{2})$/);
+      if (eventMatch && request.method === "DELETE") {
+        const removed = await env.DB.prepare("DELETE FROM super_saturday_events WHERE event_date = ? RETURNING event_date")
+          .bind(eventMatch[1]).first();
+        if (!removed) return err(404, "Событие не найдено");
+        await audit(env, user.id, "super_saturday_remove", eventMatch[1]);
+        return json({ ok: true });
       }
       const adminMatch = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (adminMatch && request.method === "PATCH") {

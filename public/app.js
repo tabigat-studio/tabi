@@ -574,10 +574,10 @@ function makeSpeakButton(text) {
 }
 
 
-// ===== Плагины Tabi 1.5: свои инструменты и временный внешний генератор фото =====
+// ===== Плагины Tabi 2.0: собственные инструменты =====
 const PLUGIN_DEFS = [
   ["code", "Код", "Шаблоны, отладка, архитектура и безопасность"],
-  ["images", "Картинки", "Внешний генератор фото FLUX (временный плагин), запасной — наш процедурный"],
+  ["images", "Картинки", "Собственный процедурный генератор Tabi в браузере"],
   ["video", "Видео", "Кинематографичный монтаж до 4K: параллакс, плавная камера, туман, зерно и музыка"],
   ["music", "Музыка", "Богатая композиция: куплет, припев, контрмелодия, реверб и ритм"],
   ["voice", "Голос", "Совершенно новый собственный синтезатор Tabi или голос устройства, автоозвучка"],
@@ -775,16 +775,30 @@ async function makeSite(prompt) {
 
 // Привычный адрес Tabi — https://tabigat-studio.github.io/tabi/ (GitHub Pages:
 // только статика, без сервера и базы). API и база честно остаются на Worker.
-const API_BASE = location.hostname === "tabigat-studio.github.io"
-  ? "https://tabi.mrmalyuskinyt.workers.dev"
-  : "";
+const API_BASES = {
+  "tabigat-studio.github.io": "https://tabi.mrmalyuskinyt.workers.dev",
+  "tabi-staging.pages.dev": "https://tabi-staging.mrmalyuskinyt.workers.dev",
+};
+const API_BASE = API_BASES[location.hostname] || "";
+// Only for a frontend on another domain, where Safari drops the session cookie.
+const TOKEN_KEY = "tabi-session";
+function authHeaders() {
+  let token = null;
+  try { token = API_BASE && localStorage.getItem(TOKEN_KEY); } catch {}
+  return { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) };
+}
+function keepSession(token) {
+  try { token ? localStorage.setItem(TOKEN_KEY, token) : localStorage.removeItem(TOKEN_KEY); } catch {}
+}
 async function api(path, options = {}) {
   const res = await fetch(API_BASE + path, {
     credentials: "include",
-    headers: { "content-type": "application/json" },
+    headers: authHeaders(),
     ...options,
   });
   const data = await res.json().catch(() => ({}));
+  if (data.session_token) keepSession(data.session_token);
+  if (res.status === 401 || path === "/api/auth/logout") keepSession(null);
   if (!res.ok) throw new Error(data.error || "Ошибка запроса");
   return data;
 }
@@ -988,7 +1002,7 @@ async function streamChat(payload, replaceDiv = null) {
   const res = await fetch(API_BASE + "/api/chat", {
     method: "POST",
     credentials: "include",
-    headers: { "content-type": "application/json" },
+    headers: authHeaders(),
     body: JSON.stringify({ ...payload, plugins: tabiPlugins, stream: true }),
   });
   if (!res.ok || !res.body) {
@@ -1066,8 +1080,229 @@ async function loadMemories() {
   for (const memory of data.memories) {
     const li = document.createElement("li");
     li.textContent = memory.body;
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.textContent = "✕";
+    remove.setAttribute("aria-label", "Удалить запись памяти");
+    remove.onclick = async () => {
+      if (!window.confirm("Удалить эту запись из памяти?")) return;
+      try {
+        await api(`/api/memories/${memory.id}`, { method: "DELETE" });
+        await loadMemories();
+      } catch (error) { window.alert(error.message); }
+    };
+    li.appendChild(remove);
     list.appendChild(li);
   }
+}
+async function loadCommunity() {
+  const data = await api("/api/announcements");
+  const list = $("announcements");
+  list.innerHTML = "";
+  const labels = { event: "СОБЫТИЕ", news: "НОВОСТЬ", update: "ОБНОВЛЕНИЕ", maintenance: "РАБОТЫ" };
+  const banner = $("announcement-banner");
+  if (banner) {
+    banner.innerHTML = "";
+    if (data.announcements.length) {
+      const latest = data.announcements[0];
+      const tag = document.createElement("span");
+      tag.className = "announcement-tag";
+      tag.textContent = labels[latest.category] || "ОБЪЯВЛЕНИЕ";
+      const title = document.createElement("strong");
+      title.textContent = latest.title;
+      const body = document.createElement("p");
+      body.textContent = latest.body;
+      banner.append(tag, title, body);
+      banner.classList.remove("hidden");
+    } else {
+      banner.classList.add("hidden");
+    }
+  }
+  for (const item of data.announcements) {
+    const li = document.createElement("li");
+    li.className = "announcement-item";
+    const tag = document.createElement("span");
+    tag.className = "announcement-tag";
+    tag.textContent = labels[item.category] || "ОБЪЯВЛЕНИЕ";
+    const title = document.createElement("strong");
+    title.textContent = item.title;
+    const body = document.createElement("p");
+    body.textContent = item.body;
+    const date = document.createElement("small");
+    date.textContent = item.published_at ? new Date(item.published_at).toLocaleString("ru-RU") : "";
+    li.append(tag, title, body, date);
+    list.appendChild(li);
+  }
+  if (!data.announcements.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Пока нет объявлений. Здесь появятся события и новости студии.";
+    list.appendChild(empty);
+  }
+}
+async function loadFeedbackQueue() {
+  if (me?.role !== "owner") return;
+  const category = $("feedback-filter")?.value || "";
+  const status = $("feedback-queue-status")?.value || "pending";
+  const data = await api(`/api/admin/feedback?status=${encodeURIComponent(status)}${category ? `&category=${encodeURIComponent(category)}` : ""}`);
+  const list = $("admin-feedback");
+  list.innerHTML = "";
+  const labels = { positive: "Хороший отзыв", negative: "Критика", bug: "Ошибка", suggestion: "Предложение", question: "Вопрос", other: "Другое" };
+  for (const item of data.feedback) {
+    const li = document.createElement("li");
+    li.className = "moderation-item";
+    const meta = document.createElement("strong");
+    meta.textContent = `${item.display_name} · ${labels[item.category] || "Другое"}`;
+    const body = document.createElement("p");
+    body.textContent = item.message;
+    const actions = document.createElement("div");
+    actions.className = "moderation-actions";
+    for (const [status, caption] of [["approved", "Принять"], ["rejected", "Отклонить"]]) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = caption;
+      button.onclick = async () => {
+        await api(`/api/admin/feedback/${item.id}`, {
+          method: "PATCH", body: JSON.stringify({ status }),
+        });
+        loadFeedbackQueue();
+      };
+      actions.appendChild(button);
+    }
+    li.append(meta, body, actions);
+    list.appendChild(li);
+  }
+  if (!data.feedback.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Новых отзывов на проверку нет.";
+    list.appendChild(empty);
+  }
+}
+async function loadKnowledgeCards() {
+  if (me?.role !== "owner") return;
+  const data = await api("/api/admin/knowledge");
+  const list = $("knowledge-cards");
+  list.innerHTML = "";
+  for (const card of data.cards) {
+    const li = document.createElement("li");
+    li.className = "moderation-item";
+    const title = document.createElement("strong");
+    title.textContent = card.title;
+    const content = document.createElement("p");
+    content.textContent = card.content;
+    const keywords = document.createElement("p");
+    keywords.textContent = "Ключевые слова: " + card.keywords;
+    const source = document.createElement("small");
+    source.textContent = card.source ? "Проверка: " + card.source : "Источник: внутренняя проверенная запись";
+    const state = document.createElement("small");
+    state.textContent = card.status === "archived" ? "Архив — Tabi не использует эту карточку" : "Активна — Tabi может использовать эту карточку";
+    const action = document.createElement("button");
+    action.type = "button";
+    action.textContent = card.status === "archived" ? "Вернуть в базу" : "Архивировать";
+    action.onclick = async () => {
+      action.disabled = true;
+      try {
+        await api(`/api/admin/knowledge/${card.id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: card.status === "archived" ? "approved" : "archived" }),
+        });
+        await loadKnowledgeCards();
+      } catch (error) {
+        action.disabled = false;
+        state.textContent = error.message;
+      }
+    };
+    li.append(title, content, keywords, source, state, action);
+    list.appendChild(li);
+  }
+  if (!data.cards.length) {
+    const empty = document.createElement("li");
+    empty.className = "community-hint";
+    empty.textContent = "Пока нет карточек. Добавь первую проверенную тему.";
+    list.appendChild(empty);
+  }
+}
+function describeUsage(u) {
+  if (u.unlimited) return `Использовано: ${u.used ?? 0}. Безлимит${u.expiresAt ? ` до ${new Date(u.expiresAt).toLocaleString("ru")}` : ""}.`;
+  return `Тариф ${u.planId}: использовано ${u.used} из ${u.limit ?? "—"}${u.superSaturday ? " (Super Saturday)" : " за сутки"}.`;
+}
+function limitControls(user) {
+  const box = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Лимиты";
+  const status = document.createElement("p");
+  status.className = "community-hint";
+  const field = (placeholder) => {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.placeholder = placeholder;
+    return input;
+  };
+  const daily = field("Сообщений в сутки");
+  const saturday = field("На Super Saturday");
+  const days = field("Срок в днях (пусто — бессрочно)");
+  const unlimitedLabel = document.createElement("label");
+  const unlimited = document.createElement("input");
+  unlimited.type = "checkbox";
+  unlimitedLabel.append(unlimited, " Безлимит");
+  const path = `/api/admin/users/${user.id}/limits`;
+  const run = async (options) => {
+    try {
+      status.textContent = describeUsage((await api(path, options)).usage);
+    } catch (error) { status.textContent = error.message; }
+  };
+  const button = (text, onclick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.onclick = onclick;
+    return b;
+  };
+  const number = (input) => (input.value === "" ? null : Number(input.value));
+  const save = button("Сохранить", () => {
+    if (unlimited.checked && !window.confirm(`Дать безлимит пользователю ${user.email}?`)) return;
+    run({ method: "PUT", body: JSON.stringify({
+      daily_limit: number(daily), super_saturday_limit: number(saturday), unlimited: unlimited.checked,
+      expires_at: number(days) ? new Date(Date.now() + number(days) * 86400000).toISOString() : null,
+    }) });
+  });
+  const reset = button("Вернуть лимит тарифа", () => {
+    daily.value = saturday.value = days.value = "";
+    unlimited.checked = false;
+    run({ method: "DELETE" });
+  });
+  box.append(summary, status, daily, saturday, days, unlimitedLabel, save, reset);
+  box.ontoggle = () => { if (box.open) run(); };
+  return box;
+}
+async function loadPlans() {
+  const [mine, catalog] = await Promise.all([api("/api/me/plan"), api("/api/plans")]);
+  $("plan-usage").textContent = me.role === "owner" ? "Владелец: без лимита." : describeUsage(mine.usage);
+  const list = $("plan-list");
+  list.innerHTML = "";
+  // Purchase buttons exist only when payments are really connected.
+  if (!mine.billing_enabled) return;
+  const go = async (path, body) => {
+    try {
+      location.assign((await api(path, { method: "POST", body: JSON.stringify(body || {}) })).url);
+    } catch (error) { window.alert(error.message); }
+  };
+  const add = (text, onclick) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ghost-btn";
+    b.textContent = text;
+    b.onclick = onclick;
+    li.appendChild(b);
+    list.appendChild(li);
+  };
+  for (const plan of catalog.plans.filter((p) => p.purchasable)) {
+    add(`${plan.name} — ${plan.priceEUR} € в месяц`, () => go("/api/billing/checkout", { plan_id: plan.id }));
+  }
+  add("Управление подпиской и отмена", () => go("/api/billing/portal"));
 }
 async function loadAdmin() {
   if (me?.role !== "owner") return;
@@ -1079,6 +1314,7 @@ async function loadAdmin() {
     const li = document.createElement("li");
     li.textContent = `${user.display_name} · ${user.email} · ${user.role} · ${user.status}`;
     if (user.id !== me.id) {
+      li.appendChild(limitControls(user));
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = user.status === "banned" ? "Разбанить" : "Забанить";
@@ -1093,6 +1329,7 @@ async function loadAdmin() {
     }
     list.appendChild(li);
   }
+  await Promise.all([loadFeedbackQueue(), loadKnowledgeCards()]);
 }
 async function showChat(user) {
   me = user;
@@ -1100,7 +1337,7 @@ async function showChat(user) {
   $("chat").classList.remove("hidden");
   $("userbox").classList.remove("hidden");
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
-  await Promise.all([loadConversations(), loadMemories(), loadAdmin()]);
+  await Promise.all([loadConversations(), loadMemories(), loadAdmin(), loadCommunity(), loadPlans().catch(() => {})]);
   if (!$("messages").children.length) {
     addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.4 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();
@@ -1111,6 +1348,8 @@ function setMode(next) {
   $("tab-login").classList.toggle("active", mode === "login");
   $("tab-register").classList.toggle("active", mode === "register");
   $("name-row").classList.toggle("hidden", mode !== "register");
+  const ownerTokenRow = $("owner-token-row");
+  if (ownerTokenRow) ownerTokenRow.classList.toggle("hidden", mode !== "register" || location.hostname !== "tabi-staging.pages.dev");
   $("auth-submit").textContent = mode === "login" ? "Войти" : "Создать аккаунт";
   $("password").autocomplete = mode === "login" ? "current-password" : "new-password";
 }
@@ -1121,7 +1360,12 @@ $("auth-form").onsubmit = async (event) => {
   $("auth-error").textContent = "";
   try {
     const payload = { email: $("email").value, password: $("password").value };
-    if (mode === "register") payload.display_name = $("name").value;
+    if (mode === "register") {
+      payload.display_name = $("name").value;
+      if (location.hostname === "tabi-staging.pages.dev") {
+        payload.owner_setup_token = $("owner-setup-token")?.value || "";
+      }
+    }
     const data = await api(`/api/auth/${mode}`, { method: "POST", body: JSON.stringify(payload) });
     await showChat(data.user);
   } catch (error) {
@@ -1754,35 +1998,12 @@ async function requestImage(prompt, options = {}) {
 }
 async function makeImage(prompt) {
   const hero = imageHero(prompt);
-  const cityish = /реальн|настоящ|reale|фото города|изображение города|город|пассау|пасау|passau|мюнхен|регенсбург|нюрнберг|аугсбург|берлин|гамбург|париж|лондон/i.test(prompt)
-    && !/кот|котик|кошка|кто/i.test(prompt);
   addMessage("user", "Картинка: " + prompt);
-  addMessage("assistant", hero.understoodWho
-    ? "Понял «Кто» как кота. Делаю фото внешним генератором FLUX, это временный плагин, потом будет наш собственный. Мозг Tabi при этом полностью свой…"
-    : cityish
-      ? "Ищу настоящее фото города в открытых источниках Wikimedia/Wikipedia и подпишу источник. Это будет реальное фото, а не генерация…"
-      : "Делаю фото внешним генератором FLUX, это временный плагин, потом будет наш собственный. Мозг Tabi при этом полностью свой…", { noActions: true });
-  try {
-    const data = await api("/api/image", { method: "POST", body: JSON.stringify({ prompt }) });
-    if (!data.image) throw new Error("empty");
-    if (data.real) {
-      addMediaMessage("img", data.image, `Настоящее фото: ${data.title || prompt}. Источник: ${data.source || "Wikimedia / Wikipedia"} — ${data.source_url || ""}. Это реальное фото из открытого источника, не генерация Tabi и не FLUX. Картинка не сохраняется в истории чата, скачай её, если нужна.`);
-    } else {
-      addMediaMessage("img", data.image, "Готово: фото внешнего генератора FLUX (временный плагин), это генерация, а не настоящее фото. Картинка не сохраняется в истории чата, скачай её, если нужна.");
-    }
-    return;
-  } catch (error) {
-    if (/Настоящее фото .* не нашлось/.test(error.message || "")) {
-      // Честно: реального фото нет, генерацию за него не выдаём.
-      addMessage("assistant", error.message, { noActions: true });
-      return;
-    }
-    addMessage("assistant", "Внешний генератор фото сейчас не ответил, рисую нашим процедурным генератором: кот главным героем, детальная морда, шерсть, глаза с бликами и усы.", { noActions: true });
-  }
+  addMessage("assistant", "Создаю изображение собственным процедурным генератором Tabi прямо в браузере. Внешние генеративные модели и AI API не используются. Качество и детализация пока ограничены возможностями нашего движка.", { noActions: true });
   const src = await requestImage(prompt);
   addMediaMessage("img", src, hero.kind === "cat"
-    ? "Готово: наш процедурный кот главным героем, как можно ближе к реальности в нашем масштабе. Картинка не сохраняется в истории чата, скачай её, если нужна."
-    : "Готово: наша процедурная сцена Tabi. Картинка не сохраняется в истории чата, скачай её, если нужна.");
+    ? "Готово: изображение создано собственным процедурным генератором Tabi. Это не внешняя нейросеть; детали и реализм пока ограничены."
+    : "Готово: сцена создана собственным процедурным генератором Tabi в браузере.");
 }
 // ===== Студия Tabi: генератор музыки и генератор видео в браузере =====
 // Композицию и монтаж честно делает сам браузер, без внешних моделей:
@@ -2603,12 +2824,75 @@ $("memory-form").onsubmit = async (event) => {
   $("memory-input").value = "";
   loadMemories();
 };
+
+$("knowledge-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const status = $("knowledge-status");
+  status.textContent = "Сохраняю проверенную карточку…";
+  try {
+    await api("/api/admin/knowledge", {
+      method: "POST",
+      body: JSON.stringify({
+        title: $("knowledge-title").value.trim(),
+        content: $("knowledge-content").value.trim(),
+        keywords: $("knowledge-keywords").value.trim(),
+        source: $("knowledge-source").value.trim(),
+      }),
+    });
+    $("knowledge-title").value = "";
+    $("knowledge-content").value = "";
+    $("knowledge-keywords").value = "";
+    $("knowledge-source").value = "";
+    status.textContent = "Карточка добавлена. Tabi сможет использовать её, когда вопрос совпадёт по теме.";
+    await loadKnowledgeCards();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
+$("feedback-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const message = $("feedback-message").value.trim();
+  if (!message) return;
+  const status = $("feedback-status");
+  status.textContent = "Проверяю и отправляю отзыв…";
+  try {
+    const data = await api("/api/feedback", {
+      method: "POST",
+      body: JSON.stringify({ message, category: $("feedback-category").value }),
+    });
+    status.textContent = data.message;
+    $("feedback-message").value = "";
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
+$("announcement-form").onsubmit = async (event) => {
+  event.preventDefault();
+  const status = $("announcement-status");
+  status.textContent = "Публикую объявление…";
+  try {
+    await api("/api/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify({
+        title: $("announcement-title").value.trim(),
+        body: $("announcement-body").value.trim(),
+        category: $("announcement-category").value,
+      }),
+    });
+    $("announcement-title").value = "";
+    $("announcement-body").value = "";
+    status.textContent = "Объявление опубликовано для всех пользователей.";
+    await loadCommunity();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+};
 (async () => {
   try {
     const health = await api("/api/health");
     $("status").textContent = health.model_label || "Собственный мозг Tabi 1.5";
     const modelLabel = $("model-label");
-    if (modelLabel) modelLabel.textContent = health.model_label || "Собственный мозг Tabi 1.5 · внешний только генератор фото";
+    if (modelLabel) modelLabel.textContent = health.model_label || "Tabi 2.0 · собственный мозг 1.5 и инструменты Tabigat Studio";
     const data = await api("/api/me");
     await showChat(data.user);
   } catch {
@@ -2619,6 +2903,8 @@ $("memory-form").onsubmit = async (event) => {
 renderVoiceToggle();
 renderVoiceSettings();
 renderPlugins();
+// Новые объявления Super Saturday появляются у вошедших пользователей без перезагрузки.
+setInterval(() => { if (me) loadCommunity().catch(() => {}); }, 30000);
 // На iPhone список голосов иногда приходит с задержкой без события voiceschanged.
 setTimeout(renderVoiceSettings, 600);
 setTimeout(renderVoiceSettings, 1800);
@@ -2715,6 +3001,8 @@ function growMessage() {
   messageBox.style.height = Math.min(messageBox.scrollHeight, 160) + "px";
 }
 messageBox?.addEventListener("input", growMessage);
+$("feedback-filter")?.addEventListener("change", () => loadFeedbackQueue());
+$("feedback-queue-status")?.addEventListener("change", () => loadFeedbackQueue());
 messageBox?.addEventListener("keydown", (event) => {
   if (event.key === "Enter" && !event.shiftKey && window.innerWidth > 860) {
     event.preventDefault();
