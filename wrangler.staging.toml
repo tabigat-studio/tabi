@@ -25,3 +25,5 @@ RATE_LIMIT_PER_MINUTE = "20"
 DAILY_IMAGE_LIMIT_PER_USER = "10"
 SESSION_DAYS = "30"
 ALLOWED_ORIGINS = "https://tabi-staging.pages.dev"
+# Payments stay off until the STRIPE_* secrets are set (test keys only here).
+APP_URL = "https://tabi-staging.mrmalyuskinyt.workers.dev/"

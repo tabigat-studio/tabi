@@ -1211,6 +1211,87 @@ async function loadKnowledgeCards() {
     list.appendChild(empty);
   }
 }
+function describeUsage(u) {
+  if (u.unlimited) return `Использовано: ${u.used ?? 0}. Безлимит${u.expiresAt ? ` до ${new Date(u.expiresAt).toLocaleString("ru")}` : ""}.`;
+  return `Тариф ${u.planId}: использовано ${u.used} из ${u.limit ?? "—"}${u.superSaturday ? " (Super Saturday)" : " за сутки"}.`;
+}
+function limitControls(user) {
+  const box = document.createElement("details");
+  const summary = document.createElement("summary");
+  summary.textContent = "Лимиты";
+  const status = document.createElement("p");
+  status.className = "community-hint";
+  const field = (placeholder) => {
+    const input = document.createElement("input");
+    input.type = "number";
+    input.min = "0";
+    input.placeholder = placeholder;
+    return input;
+  };
+  const daily = field("Сообщений в сутки");
+  const saturday = field("На Super Saturday");
+  const days = field("Срок в днях (пусто — бессрочно)");
+  const unlimitedLabel = document.createElement("label");
+  const unlimited = document.createElement("input");
+  unlimited.type = "checkbox";
+  unlimitedLabel.append(unlimited, " Безлимит");
+  const path = `/api/admin/users/${user.id}/limits`;
+  const run = async (options) => {
+    try {
+      status.textContent = describeUsage((await api(path, options)).usage);
+    } catch (error) { status.textContent = error.message; }
+  };
+  const button = (text, onclick) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.onclick = onclick;
+    return b;
+  };
+  const number = (input) => (input.value === "" ? null : Number(input.value));
+  const save = button("Сохранить", () => {
+    if (unlimited.checked && !window.confirm(`Дать безлимит пользователю ${user.email}?`)) return;
+    run({ method: "PUT", body: JSON.stringify({
+      daily_limit: number(daily), super_saturday_limit: number(saturday), unlimited: unlimited.checked,
+      expires_at: number(days) ? new Date(Date.now() + number(days) * 86400000).toISOString() : null,
+    }) });
+  });
+  const reset = button("Вернуть лимит тарифа", () => {
+    daily.value = saturday.value = days.value = "";
+    unlimited.checked = false;
+    run({ method: "DELETE" });
+  });
+  box.append(summary, status, daily, saturday, days, unlimitedLabel, save, reset);
+  box.ontoggle = () => { if (box.open) run(); };
+  return box;
+}
+async function loadPlans() {
+  const [mine, catalog] = await Promise.all([api("/api/me/plan"), api("/api/plans")]);
+  $("plan-usage").textContent = me.role === "owner" ? "Владелец: без лимита." : describeUsage(mine.usage);
+  const list = $("plan-list");
+  list.innerHTML = "";
+  // Purchase buttons exist only when payments are really connected.
+  if (!mine.billing_enabled) return;
+  const go = async (path, body) => {
+    try {
+      location.assign((await api(path, { method: "POST", body: JSON.stringify(body || {}) })).url);
+    } catch (error) { window.alert(error.message); }
+  };
+  const add = (text, onclick) => {
+    const li = document.createElement("li");
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "ghost-btn";
+    b.textContent = text;
+    b.onclick = onclick;
+    li.appendChild(b);
+    list.appendChild(li);
+  };
+  for (const plan of catalog.plans.filter((p) => p.purchasable)) {
+    add(`${plan.name} — ${plan.priceEUR} € в месяц`, () => go("/api/billing/checkout", { plan_id: plan.id }));
+  }
+  add("Управление подпиской и отмена", () => go("/api/billing/portal"));
+}
 async function loadAdmin() {
   if (me?.role !== "owner") return;
   $("admin").classList.remove("hidden");
@@ -1221,6 +1302,7 @@ async function loadAdmin() {
     const li = document.createElement("li");
     li.textContent = `${user.display_name} · ${user.email} · ${user.role} · ${user.status}`;
     if (user.id !== me.id) {
+      li.appendChild(limitControls(user));
       const btn = document.createElement("button");
       btn.type = "button";
       btn.textContent = user.status === "banned" ? "Разбанить" : "Забанить";
@@ -1243,7 +1325,7 @@ async function showChat(user) {
   $("chat").classList.remove("hidden");
   $("userbox").classList.remove("hidden");
   $("username").textContent = `${user.display_name} (${user.role === "owner" ? "владелец" : "пользователь"})`;
-  await Promise.all([loadConversations(), loadMemories(), loadAdmin(), loadCommunity()]);
+  await Promise.all([loadConversations(), loadMemories(), loadAdmin(), loadCommunity(), loadPlans().catch(() => {})]);
   if (!$("messages").children.length) {
     addMessage("assistant", `Привет, ${user.display_name}! Я Tabi, собственный ИИ Tabigat Studio со своим мозгом 1.4 без чужих моделей. Помогаю с кодом и текстами, рисую картинки, сочиняю музыку, монтирую видео и говорю выбранным голосом.`, { noActions: true });
     showSuggestions();

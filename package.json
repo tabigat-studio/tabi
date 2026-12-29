@@ -3,7 +3,7 @@
   "name": "tabi-tabigat-studio",
   "private": true,
   "scripts": {
-    "check": "node --check worker/src/index.js && node --check worker/src/community.js && node --check worker/src/semantic.js && node --check public/app.js && node --check worker/src/plans.js && node --check worker/src/neural.js && node --check worker/src/quota.js && node --check worker/src/throttle.js",
+    "check": "node --check worker/src/index.js && node --check worker/src/community.js && node --check worker/src/semantic.js && node --check public/app.js && node --check worker/src/plans.js && node --check worker/src/neural.js && node --check worker/src/quota.js && node --check worker/src/throttle.js && node --check worker/src/billing.js",
     "dev": "wrangler dev",
     "test": "node --test"
   },

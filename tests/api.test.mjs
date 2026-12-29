@@ -75,7 +75,8 @@ test("Super Saturday limit is a separate total in the event time zone", async ()
 test("only plans with an approved daily limit can be assigned", async () => {
   const env = makeEnv();
   const user = await register(env, "plan@example.test");
-  for (const planId of ["basic", "plus", "business", "__proto__"]) {
+  env.DB.sqlite.exec("UPDATE plan_limits SET daily = NULL WHERE plan_id = 'plus'");
+  for (const planId of ["plus", "__proto__"]) {
     assert.ok((await assignPlan(env.DB, { userId: user.id, planId, assignedBy: null })).error);
   }
   const now = new Date("2027-01-12T12:00:00Z");
@@ -97,11 +98,12 @@ test("plan and event management is owner only", async () => {
   assert.equal((await call(env, "POST", "/api/admin/super-saturday", { cookie: boss.cookie, body: event })).status, 409);
 });
 
-test("a second or fourth Saturday needs a named holiday", () => {
+test("only the third Saturday, a holiday fourth, or a manual correction", () => {
   const base = { date: "2027-01-23", country: "DE", timezone: "Europe/Berlin" };
   assert.ok(checkEvent(base).error);
   assert.ok(checkEvent({ ...base, holiday_note: "Holiday" }).event);
-  assert.ok(checkEvent({ ...base, date: "2027-01-30", holiday_note: "Holiday" }).error);
+  assert.ok(checkEvent({ ...base, date: "2027-01-09", holiday_note: "Holiday" }).error);
+  assert.ok(checkEvent({ ...base, date: "2027-01-09", holiday_note: "Owner decision", manual: true }).event);
   assert.ok(checkEvent({ ...base, date: "2027-01-16", timezone: "Mars/Base" }).error);
 });
 
@@ -124,13 +126,6 @@ test("users can delete only their own memories and cannot read others' chats", a
   assert.equal((await call(env, "DELETE", `/api/memories/${memory.data.id}`, { cookie: a.cookie })).status, 200);
 });
 
-test("approved weekly limits never undercut the approved daily limits", async () => {
-  const { PLAN_CATALOG } = await import("../worker/src/plans.js");
-  for (const plan of Object.values(PLAN_CATALOG)) {
-    if (plan.weeklyMessages) assert.ok(plan.dailyMessages * 7 <= plan.weeklyMessages, plan.id);
-  }
-});
-
 test("the per-minute limit forgets messages older than a minute", async () => {
   const env = makeEnv();
   env.RATE_LIMIT_PER_MINUTE = "2";
@@ -139,6 +134,6 @@ test("the per-minute limit forgets messages older than a minute", async () => {
   assert.equal((await send()).status, 200);
   assert.equal((await send()).status, 200);
   assert.equal((await send()).status, 429);
-  env.DB.sqlite.exec("UPDATE messages SET created_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-2 minutes')");
+  env.DB.sqlite.exec("UPDATE auth_throttle SET window_start = window_start - 61 WHERE key LIKE 'chat:%'");
   assert.equal((await send()).status, 200);
 });

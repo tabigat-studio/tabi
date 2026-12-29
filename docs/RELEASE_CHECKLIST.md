@@ -36,6 +36,7 @@ Apply migrations only after reviewing migration history and validating the backu
 2. `migrations/0003_knowledge.sql`
 3. `migrations/0004_community_compat.sql`
 4. `migrations/0005_subscriptions_quota.sql` (apply **before** deploying the Worker: login and chat need its tables)
+5. `migrations/0006_owner_limits_billing.sql` (also **before** the Worker: chat limits are read from it)
 
 Deploying this version sets normal users to the approved Free limit of 27 messages a day. The config said 50, but a date comparison bug in the per-minute limit actually stopped them at 20 a day.
 
@@ -57,6 +58,6 @@ If authentication, personal-data isolation, or core chat fails, roll back the Wo
 ## Explicit non-goals of this release
 
 - No trained from-scratch language model is included.
-- No payment checkout or subscription enforcement is enabled.
+- Daily message limits are enforced. Payments stay off until the Stripe secrets are set (see TABI_SUBSCRIPTIONS.md).
 - No production Neural Core training or model inference endpoint is enabled.
 - No paid Cloudflare product is activated by this checklist.

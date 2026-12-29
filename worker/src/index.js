@@ -2,7 +2,8 @@ import { FEEDBACK_CATEGORIES, moderateFeedback, safeAnnouncementCategory } from 
 import { findBestKnowledgeCard } from "./semantic.js";
 import { PLAN_CATALOG } from "./plans.js";
 import { getNeuralCoreStatus } from "./neural.js";
-import { assignPlan, checkEvent, consumeMessage } from "./quota.js";
+import { assignPlan, checkEvent, consumeMessage, getPlanLimits, getUsage, resetUserLimit, setPlanLimits, setUserLimit } from "./quota.js";
+import { SELLABLE_PLANS, billingEnabled, createCheckout, createPortal, handleWebhook } from "./billing.js";
 import { hitThrottle } from "./throttle.js";
 // Tabi (Tabigat Studio) — Worker: аккаунты, личные чаты, память D1, модерация.
 // Собственный мозг Tabi 1.5 в этом коде: без внешних ИИ-моделей для текста.
@@ -70,7 +71,7 @@ function corsHeaders(request, env) {
   return {
     "access-control-allow-origin": origin,
     "access-control-allow-credentials": "true",
-    "access-control-allow-methods": "GET, POST, PATCH, DELETE, OPTIONS",
+    "access-control-allow-methods": "GET, POST, PUT, PATCH, DELETE, OPTIONS",
     "access-control-allow-headers": "content-type",
     "access-control-expose-headers": "x-conversation-id",
     "access-control-max-age": "86400",
@@ -1567,10 +1568,21 @@ async function handle(request, env) {
       });
     }
     if (path === "/api/plans" && request.method === "GET") {
-      return json({ ok: true, plans: Object.values(PLAN_CATALOG) });
+      const plans = await Promise.all(Object.values(PLAN_CATALOG).map(async (plan) => ({
+        ...plan,
+        ...(env.DB ? { limits: await getPlanLimits(env.DB, plan.id) } : {}),
+        purchasable: billingEnabled(env) && SELLABLE_PLANS.includes(plan.id),
+      })));
+      return json({ ok: true, plans });
     }
     if (!env.DB) return err(503, "База D1 ещё не подключена");
-    const body = request.method === "POST" || request.method === "PATCH"
+    // Stripe calls this without a session; the signature is the authentication.
+    if (path === "/api/billing/webhook" && request.method === "POST") {
+      if (!billingEnabled(env)) return err(503, "Оплата не подключена");
+      const result = await handleWebhook(env, env.DB, await request.text(), request.headers.get("stripe-signature"));
+      return result.status === 200 ? json({ ok: true }) : err(result.status, "Неверная подпись");
+    }
+    const body = ["POST", "PATCH", "PUT"].includes(request.method)
       ? await request.json().catch(() => ({})) : {};
 
     // --- Регистрация и вход ---
@@ -1631,6 +1643,19 @@ async function handle(request, env) {
     if (!user) return err(401, "Нужен вход в аккаунт");
     if (user.status === "banned") return err(403, "Аккаунт заблокирован модерацией");
     if (path === "/api/me") return json({ ok: true, user: publicUser(user) });
+
+    if (path === "/api/me/plan" && request.method === "GET") {
+      const usage = user.role === "owner" ? { unlimited: true } : await getUsage(env.DB, user.id);
+      return json({ ok: true, usage, billing_enabled: billingEnabled(env) });
+    }
+    if ((path === "/api/billing/checkout" || path === "/api/billing/portal") && request.method === "POST") {
+      if (!billingEnabled(env)) return err(503, "Оплата ещё не подключена");
+      if (await hitThrottle(env.DB, `billing:${user.id}`, 10, 600)) return err(429, "Слишком много попыток, подожди");
+      const result = path.endsWith("checkout")
+        ? await createCheckout(env, env.DB, user, String(body.plan_id || ""))
+        : await createPortal(env, env.DB, user);
+      return result.error ? err(400, result.error) : json({ ok: true, url: result.url });
+    }
 
     // --- Общие объявления и приватные отзывы ---
     if (path === "/api/announcements" && request.method === "GET") {
@@ -1695,10 +1720,7 @@ async function handle(request, env) {
       // Общий дневной пул Cloudflare при этом действует на всех, включая владельца.
       if (user.role !== "owner") {
         const limit = parseInt(env.RATE_LIMIT_PER_MINUTE || "20", 10) || 20;
-        const recent = await env.DB.prepare(
-          "SELECT COUNT(*) AS n FROM messages WHERE user_id = ? AND role = 'user' AND created_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute')"
-        ).bind(user.id).first();
-        if ((recent?.n || 0) >= limit) return err(429, "Слишком много сообщений, подожди минуту");
+        if (await hitThrottle(env.DB, `chat:${user.id}`, limit, 60)) return err(429, "Слишком много сообщений, подожди минуту");
       }
 
       let convId = String(body.conversation_id || "");
@@ -1913,6 +1935,31 @@ async function handle(request, env) {
         if (!saved) return err(409, "На этот месяц событие уже подтверждено.");
         await audit(env, user.id, "super_saturday_confirm", e.date);
         return json({ ok: true, event: e }, 201);
+      }
+      const limitsMatch = path.match(/^\/api\/admin\/users\/([\w-]+)\/limits$/);
+      if (limitsMatch) {
+        const target = await env.DB.prepare("SELECT id FROM users WHERE id = ?").bind(limitsMatch[1]).first();
+        if (!target) return err(404, "Пользователь не найден");
+        if (request.method === "PUT") {
+          const result = await setUserLimit(env.DB, { userId: target.id, actorId: user.id, body });
+          if (result.error) return err(400, result.error);
+        } else if (request.method === "DELETE") {
+          await resetUserLimit(env.DB, { userId: target.id, actorId: user.id });
+        } else if (request.method !== "GET") return err(405, "Метод не поддерживается");
+        return json({ ok: true, usage: await getUsage(env.DB, target.id) });
+      }
+      const planLimitMatch = path.match(/^\/api\/admin\/plans\/([a-z]+)$/);
+      if (planLimitMatch && request.method === "PATCH") {
+        const result = await setPlanLimits(env.DB, { planId: planLimitMatch[1], actorId: user.id, body });
+        return result.error ? err(400, result.error) : json({ ok: true, ...result });
+      }
+      const eventMatch = path.match(/^\/api\/admin\/super-saturday\/(\d{4}-\d{2}-\d{2})$/);
+      if (eventMatch && request.method === "DELETE") {
+        const removed = await env.DB.prepare("DELETE FROM super_saturday_events WHERE event_date = ? RETURNING event_date")
+          .bind(eventMatch[1]).first();
+        if (!removed) return err(404, "Событие не найдено");
+        await audit(env, user.id, "super_saturday_remove", eventMatch[1]);
+        return json({ ok: true });
       }
       const adminMatch = path.match(/^\/api\/admin\/users\/([\w-]+)$/);
       if (adminMatch && request.method === "PATCH") {
