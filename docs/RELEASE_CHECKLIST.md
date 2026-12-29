@@ -14,6 +14,7 @@ This checklist is deliberately staged. A passing CI run does not mean the produc
 - `OWNER_SETUP_TOKEN` is not yet configured because secret creation was blocked in the connected Cloudflare session. Before creating the staging owner account, set it with `npx wrangler secret put OWNER_SETUP_TOKEN` while using `wrangler.staging.toml`. Do not store it in Git or paste it into public issue/PR text.
 - Owner role bootstrap now requires both `OWNER_EMAIL` and a secret `OWNER_SETUP_TOKEN`, compared in constant time. Existing owner accounts continue to log in normally.
 - Staging database contains no copied production users, conversations, messages, memories, or feedback. Use test-only accounts and data.
+- 29.12.2026: migrations 0005 and 0006 applied to `tabi-staging` through the D1 API (same bookkeeping caveat). Worker and frontend are deployed by `.github/workflows/deploy-staging.yml` once the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` exist. The token needs only Workers Scripts: Edit, Cloudflare Pages: Edit and D1: Read; it is account-wide, so it could also change production scripts.
 - Public access remains disabled until owner-bootstrap and staging access controls are reviewed. Do not enter real personal data or reuse production passwords.
 
 - [ ] Review the complete PR diff and confirm the target is `main`.
